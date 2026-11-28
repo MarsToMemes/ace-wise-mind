@@ -158,7 +158,7 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
     verb = ENDGAME_VERB(main.kind, main.label);
     sizeLine = main.label;
     mix = r.actions.map(a => ({ label: a.label, pct: Math.round(a.freq * 100) })).filter(m => m.pct > 0);
-    handLine = postflop ? `Ta main : ${ROLE_LABEL[postflop.role]}` : "";
+    handLine = !postflop ? "" : postflop.defense ? `Ta main : ${Math.round(100 * postflop.defense.percentile)}e centile de ta range` : `Ta main : ${ROLE_LABEL[postflop.role]}`;
     reasons = [
       `Ce que rapporte chaque action avec ta main (se coucher = 0) : ${[...r.actions].sort((a, b) => b.ev - a.ev).map(a => `${a.label.replace(/ = .*/, "")} ${bb(a.ev)}`).join(" · ")}.`,
       `Toute ta range ici : ${r.range.filter(l => l.freq >= 0.02).map(l => `${l.label.replace(/ = .*/, "")} ${Math.round(l.freq * 100)} %${l.with.length ? ` (${l.with.join(", ")})` : ""}`).join(" · ")}.`,
@@ -178,7 +178,8 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
       reasons = [endgame.guard, ...reasons.slice(0, 2)];
     }
     plan = postflop.plan;
-    handLine = `Ta main : ${ROLE_LABEL[postflop.role]}`;
+    // face à un tapis : le rang de ta main dans ta range (c'est lui qui décide, D46), pas sa catégorie
+    handLine = postflop.defense ? `Ta main : ${Math.round(100 * postflop.defense.percentile)}e centile de ta range` : `Ta main : ${ROLE_LABEL[postflop.role]}`;
   } else {
     // repli : moteur de base (sans position ou sans cartes adverses connues)
     if (street === "Preflop" && solverNote) { source = "Approximation · moteur de base"; context = solverNote; }

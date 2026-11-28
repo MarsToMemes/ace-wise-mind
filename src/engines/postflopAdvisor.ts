@@ -131,7 +131,10 @@ export function advisePostflop(inp: PostflopInput): PostflopAdvice {
     // face à un tapis en tête-à-tête (payer clôt les enchères) : défense minimale, quelle que soit la range prêtée (D46)
     if (isTerminalCall({ toCallBB, heroStackBB, canRaise: inp.canRaise, opponents: inp.opponents })) {
       const defense = allInDefense(hole, inp.heroRange, board, potBB, toCallBB);
+      // la défense minimale d'abord ; l'équité contre la range prêtée n'est qu'une information (elle n'est pas suivie ici)
+      reasons.length = 0;
       reasons.push(defenseText(defense));
+      reasons.push(`Pour information : ton équité contre la range qu'on lui prête est de ${String(stats.handEquity).replace(".", ",")} % (il en faudrait ${String(reqPct).replace(".", ",")} %), mais ce calcul n'est pas utilisé face à un tapis : la range prêtée peut être exploitée.`);
       if (defense.inTop) {
         plan.push("C'est la dernière décision.");
         return { action: "call", verb: "CALL", label: callLabel, sizeBB: toCallBB, allIn: toCallBB >= heroStackBB - 1e-6, pct: 100, mix: [{ label: "Call", pct: 100 }], role, reasons, plan, stats: { ...stats, required: reqPct }, defense };

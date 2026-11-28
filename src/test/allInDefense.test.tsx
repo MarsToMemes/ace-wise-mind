@@ -53,6 +53,20 @@ describe("défense minimale face à un tapis (D46)", () => {
     expect(a.action).toBe("call");
   });
 
+  it("affichage : la défense minimale vient en premier, l'équité contre la range prêtée n'est qu'une information signalée comme non utilisée", () => {
+    const a = base({});                                                        // K7 : FOLD alors que l'équité estimée dépasse la cote
+    expect(a.reasons[0]).toMatch(/^Face à un tapis, défense minimale/);
+    expect(a.reasons.join(" ")).not.toMatch(/il te faut [\d.,]+ % pour payer\./);
+    expect(a.reasons[1]).toMatch(/range qu'on lui prête.*n'est pas utilisé/);
+  });
+
+  it("affichage : face à un tapis, « Ta main » donne son rang dans ta range, pas « value »", () => {
+    const postflop = base({});
+    render(<DecisionVerdict street="Flop" engine={{ equityPct: 63, reqEquity: 49, suggestedAction: "Fold", texture: "Dry", sizing: null } as never} polar={null} pot={103} toCall={97.5} stack={97.5} solver={null} postflop={postflop} />);
+    expect(screen.getByText(/Ta main : \d+e centile de ta range/)).toBeTruthy();
+    expect(screen.queryByText(/Ta main : value/)).toBeNull();
+  });
+
   it("hors tapis (il reste des décisions) ou à plusieurs : la règle ne s'applique pas", () => {
     expect(base({ canRaise: true, heroStackBB: 200 }).defense).toBeUndefined();
     expect(base({ opponents: 2 }).defense).toBeUndefined();
