@@ -59,7 +59,8 @@ export function sharesVs(hole: Hole, board: string[], hands: Hole[]): Float64Arr
 /** Les tailles essayées : moitié du pot, pot, tapis (après avoir payé, pour une relance). */
 export const SIZES = [0.5, 1] as const;
 
-export function makeLBR(name: string, policy: Policy, stats: LbrStats): Player {
+/** Joueur exploiteur ; `peek` (analyse seulement) rend la range de l'adversaire qu'il suit. */
+export function makeLBR(name: string, policy: Policy, stats: LbrStats): Player & { peek: () => { h: Hole; w: number }[] } {
   let range: { h: Hole; w: number }[] = [];
   let hole: Hole = ["", ""];
   let cache: { board: string; s: Float64Array; n: number } | null = null;
@@ -72,6 +73,7 @@ export function makeLBR(name: string, policy: Policy, stats: LbrStats): Player {
   };
   return {
     name,
+    peek: () => range.map(x => ({ h: x.h, w: x.w })),
     begin(role, info) {
       hole = info.hole; cache = null; last = "";
       const slots = slotsFor(info.pfrPos, info.callPos, "srp");

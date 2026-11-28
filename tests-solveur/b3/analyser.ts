@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { bundle } from "../b4/run";
-import type { Reponse, Partie } from "./analyse";
+import type { Reponse, Partie, RangePropre } from "./analyse";
 
 const root = resolve(process.cwd());
 const SEED = Number(process.env.GRAINE ?? 20261125), DEALS = Number(process.env.B3_DEALS ?? 400);
@@ -16,16 +16,16 @@ await bundle(join(root, "tests-solveur/b3/ouvrier.ts"), join(root, "src"), worke
 const W = Math.max(1, cpus().length - 1);
 const ws = Array.from({ length: W }, () => new Worker(worker, { workerData: { cash100: join(root, "public/solver/cash100.json") } }));
 let id = 0;
-const call = (w: Worker, msg: object) => new Promise<{ parties: Partie[]; reponses: Reponse[] }>((res, rej) => {
+const call = (w: Worker, msg: object) => new Promise<{ parties: Partie[]; reponses: Reponse[]; propre: RangePropre[] }>((res, rej) => {
   const k = ++id;
   const on = (m: { id: number; error?: string }) => { if (m.id !== k) return; w.off("message", on); if (m.error) rej(new Error(m.error)); else res(m as never); };
   w.on("message", on); w.postMessage({ id: k, ...msg });
 });
 const chunks = Array.from({ length: DEALS }, (_, k) => [k]);
-const parties: Partie[] = [], reponses: Reponse[] = [];
+const parties: Partie[] = [], reponses: Reponse[] = [], propre: RangePropre[] = [];
 const t0 = Date.now();
 let done = 0;
-await Promise.all(ws.map(async w => { for (let c = chunks.shift(); c; c = chunks.shift()) { const r = await call(w, { op: "analyse", seed: SEED, ks: c }); parties.push(...r.parties); reponses.push(...r.reponses); if (++done % 40 === 0) console.log(`${done} / ${DEALS} donnes, ${Math.round((Date.now() - t0) / 1000)} s`); } }));
+await Promise.all(ws.map(async w => { for (let c = chunks.shift(); c; c = chunks.shift()) { const r = await call(w, { op: "analyse", seed: SEED, ks: c }); parties.push(...r.parties); reponses.push(...r.reponses); propre.push(...(r.propre ?? [])); if (++done % 40 === 0) console.log(`${done} / ${DEALS} donnes, ${Math.round((Date.now() - t0) / 1000)} s`); } }));
 await Promise.all(ws.map(w => w.terminate()));
 rmSync(tmp, { recursive: true, force: true });
 
@@ -54,11 +54,18 @@ for (const [k, rs] of [...group(shoveFolds, r => r.cat)].sort((a, b) => b[1].len
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   L.push(`| ${k} | ${rs.length} | ${pc(mean(rs.map(r => r.part)))} | ${pc(mean(rs.map(r => r.prix)))} | ${pc(rs.filter(r => r.gainPayer > 0).length / rs.length)} | ${f1(bb100(rs.reduce((t, r) => t + Math.max(0, r.gainPayer), 0)))} | ${pc(mean(rs.map(r => r.modele)))} | ${pc(mean(rs.map(r => r.modelePage)))} | ${pc(rs.filter(r => r.actPage === "call" || r.actPage === "raise" || r.actPage === "jam").length / rs.length)} |`);
 }
+L.push("", "## 4. Face à un tapis (flop, turn) : défense prévue et défense réelle", "",
+  "« Prévue » = défense minimale, sur la range que le site s'attribue (règles de ligne). « Réelle » = part de sa vraie range (celle que l'exploiteur suit en rejouant la stratégie du site) qui se trouve dans ce haut de range. « Centile » = rang dans la range que le site s'attribue.", "",
+  "| Street | Tapis | Défense prévue | Défense réelle | Centile moyen de la vraie range | Combos : vraie range / range attribuée |", "|---|---|---|---|---|---|");
+for (const [st, ps] of [...group(propre, p => p.street)]) {
+  const mean = (f: (p: RangePropre) => number) => ps.reduce((t, p) => t + f(p), 0) / ps.length;
+  L.push(`| ${st} | ${ps.length} | ${pc(mean(p => p.mdf))} | ${pc(mean(p => p.defenseReelle))} | ${pc(mean(p => p.centileMoyen))} | ${Math.round(mean(p => p.vraieCombos))} / ${Math.round(mean(p => p.modeleCombos))} |`);
+}
 const dir = join(root, "tests-solveur", "rapports");
 mkdirSync(dir, { recursive: true });
 const now = new Date(), pad = (n: number) => String(n).padStart(2, "0");
 const file = join(dir, `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}-analyse-b3.md`);
 writeFileSync(file, L.join("\n"));
-writeFileSync(file.replace(/\.md$/, ".json"), JSON.stringify({ parties, reponses }));
+writeFileSync(file.replace(/\.md$/, ".json"), JSON.stringify({ parties, reponses, propre }));
 console.log(L.join("\n"));
 console.log(`\nRapport : ${file}`);

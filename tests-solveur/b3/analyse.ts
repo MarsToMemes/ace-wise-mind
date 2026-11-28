@@ -10,7 +10,9 @@
 //     resserrée par la taille de la mise, comme le fait la page (filterByBet).
 import { rank7, categoryOf } from "@/engines/handEval7";
 import { deal, playGame, type Player } from "../b4/match";
-import { decide, adviceFor, type View, type Choice } from "../b4/joueur";
+import { decide, adviceFor, ranges, type View, type Choice } from "../b4/joueur";
+import { handPercentile, removeDead } from "@/engines/postflopRanges";
+import { minimumDefense } from "@/engines/allInDefense";
 import { makeLBR, newStats, sharesVs } from "./lbr";
 import { sitePolicy, type Hole } from "./politique";
 
@@ -21,9 +23,12 @@ export interface Reponse {
   cat: string; modele: number; modelePage: number; actPage: string; pot: number; toCall: number;
 }
 export interface Partie { contrib: number; fin: string; street: string; derniere: string }
+/** Face à un tapis (flop, turn) : défense prévue (défense minimale sur la range que le site s'attribue) et défense réelle
+ *  (part de sa vraie range — celle que l'exploiteur suit en rejouant sa stratégie — qui est dans ce « haut de range »). */
+export interface RangePropre { street: string; mdf: number; defenseReelle: number; vraieMasse: number; vraieCombos: number; modeleCombos: number; centileMoyen: number; mainCentileModele: number; mainCentileVrai: number }
 
 export function analyseDeals(seed: number, ks: number[]) {
-  const parties: Partie[] = [], reponses: Reponse[] = [];
+  const parties: Partie[] = [], reponses: Reponse[] = [], propre: RangePropre[] = [];
   const stats = newStats();
   for (const k of ks) {
     const d = deal(seed, k);
@@ -54,6 +59,16 @@ export function analyseDeals(seed: number, ks: number[]) {
           if (lastLbr && v.toCall > 0 && lastLbr.street === v.street) {
             const part = sharesVs(v.hole, v.board, [lbrHole])[0];
             const adv = v.street === "River" ? null : adviceFor(v, false), advP = v.street === "River" ? null : adviceFor(v, true);
+            if (lastLbr.allIn && v.street !== "River") {
+              // la range que le site s'attribue (règles de ligne) contre sa vraie range (rejouée par l'exploiteur)
+              const [r0, r1] = ranges(v), model = removeDead(v.me === 0 ? r0 : r1, v.board);
+              const vraie = lbr.peek().filter(x => !x.h.some(c => v.board.includes(c)));
+              const mdf = minimumDefense(v.pot, v.toCall);
+              let top = 0, tot = 0, cs = 0;
+              for (const x of vraie) { const p = handPercentile(x.h, model, v.board); tot += x.w; cs += x.w * p; if (p >= 1 - mdf) top += x.w; }
+              const mineVrai = (() => { const me = handPercentile(v.hole, vraie.map(x => ({ cards: x.h, w: x.w })), v.board); return me; })();
+              propre.push({ street: v.street, mdf, defenseReelle: tot > 0 ? top / tot : 0, vraieMasse: tot, vraieCombos: vraie.length, modeleCombos: model.length, centileMoyen: tot > 0 ? cs / tot : 0, mainCentileModele: handPercentile(v.hole, model, v.board), mainCentileVrai: mineVrai });
+            }
             reponses.push({
               street: v.street, taille: lastLbr.label, act: c.kind, allIn: lastLbr.allIn || v.toCall >= v.remaining - 1e-9,
               prix: v.toCall / (v.pot + v.toCall), part, gainPayer: part * (v.pot + v.toCall) - v.toCall,
@@ -73,5 +88,5 @@ export function analyseDeals(seed: number, ks: number[]) {
       parties.push({ contrib: (nl - ns) / 2, fin, street: last.street, derniere: lastAggr });
     }
   }
-  return { parties, reponses };
+  return { parties, reponses, propre };
 }
