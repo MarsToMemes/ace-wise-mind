@@ -24,3 +24,24 @@ export function loadStacks(size: number): number[] {
 export function saveStacks(stacks: number[]) {
   try { localStorage.setItem(STACKS_KEY, JSON.stringify({ stacks })); } catch { /* stockage indisponible */ }
 }
+
+// ------------------------------------------------------------------ recave
+const AUTO_REBUY_KEY = "ace.autoRebuy";
+
+/** Recave : le siège remonte à 100 bb s'il est en dessous (un tapis au-dessus ne bouge pas). */
+export function rebuy(stacks: number[], seat: number, to = DEFAULT_STACK): number[] {
+  return stacks.map((s, i) => (i === seat && s < to ? to : s));
+}
+
+/** Recave automatique au début d'une nouvelle main : ton tapis seulement, s'il est sous 100 bb. */
+export function withAutoRebuy(stacks: number[], hero: number, on: boolean): number[] {
+  return on && hero >= 0 ? rebuy(stacks, hero) : stacks;
+}
+
+export function loadAutoRebuy(): boolean {
+  try { return localStorage.getItem(AUTO_REBUY_KEY) === "1"; } catch { return false; }
+}
+
+export function saveAutoRebuy(on: boolean) {
+  try { localStorage.setItem(AUTO_REBUY_KEY, on ? "1" : "0"); } catch { /* stockage indisponible */ }
+}

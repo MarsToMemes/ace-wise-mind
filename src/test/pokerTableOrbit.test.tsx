@@ -62,4 +62,17 @@ describe("PokerTable (Orbite)", () => {
     expect(el.textContent).toContain("12.5");
     expect(el.textContent).not.toContain("20");
   });
+
+  it("recave : bouton sous ta capsule quand ton tapis est sous 100 bb entre deux mains", () => {
+    const onRebuy = vi.fn();
+    const stacks = [100, 100, 100, 2.7, 100, 100];
+    const { rerender } = renderTable({ seatStacksBB: stacks, onRebuy });
+    fireEvent.click(screen.getByRole("button", { name: /recaver à 100 bb|rebuy to 100 bb/i }));
+    expect(onRebuy).toHaveBeenCalled();
+    // tapis à 100 bb ou plus, ou pas de recave possible (main en cours) : pas de bouton
+    rerender(<I18nProvider><PokerTable {...base} seatStacksBB={[100, 100, 100, 100, 100, 100]} onRebuy={onRebuy} /></I18nProvider>);
+    expect(screen.queryByRole("button", { name: /recaver à 100 bb|rebuy to 100 bb/i })).toBeNull();
+    rerender(<I18nProvider><PokerTable {...base} seatStacksBB={stacks} /></I18nProvider>);
+    expect(screen.queryByRole("button", { name: /recaver à 100 bb|rebuy to 100 bb/i })).toBeNull();
+  });
 });

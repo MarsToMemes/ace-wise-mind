@@ -82,6 +82,8 @@ interface Props {
   toCallBB?: number;
   defaultRaise: number;
   onSeatClick: (i: number) => void;
+  /** Recave de ton tapis à 100 bb, proposée sous ta capsule quand il est en dessous (fourni seulement entre deux mains). */
+  onRebuy?: () => void;
   onPlayerAction: (seatIdx: number, type: ActionType, amountBB: number) => void;
   onModeChange: (m: SeatMode) => void;
   onSizeChange: (s: TableSize) => void;
@@ -109,7 +111,7 @@ interface Props {
 
 export const PokerTable = ({
   size, dealerIdx, userIdx, mode, folded, streetContribs, lastActions,
-  currentBet, toCallBB, defaultRaise, onSeatClick, onPlayerAction, onModeChange, onSizeChange,
+  currentBet, toCallBB, defaultRaise, onSeatClick, onRebuy, onPlayerAction, onModeChange, onSizeChange,
   tournamentState, seatStacksBB, seatAllInTo, minRaiseTo, levelTimerSec, flashMRatio, seatNames, street, potBB, stackBB,
   board = [], hole = [], heroHand,
 }: Props) => {
@@ -308,6 +310,18 @@ export const PokerTable = ({
                     </span>
                   )}
                 </div>
+              )}
+
+              {/* recave : sous ta capsule, entre deux mains, quand ton tapis est sous 100 bb */}
+              {isUser && onRebuy && !isFolded && seatStacksBB?.[i] != null && seatStacksBB[i] < 100 && (
+                <button
+                  type="button"
+                  onClick={onRebuy}
+                  className="absolute -translate-x-1/2 z-10 whitespace-nowrap rounded-full border border-primary/70 bg-[hsl(235_35%_8%/0.92)] px-3 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  style={{ left: `${x}%`, top: `calc(${y}% + 40px)` }}
+                >
+                  {t("table.rebuy")}
+                </button>
               )}
 
               {/* bouton dealer */}

@@ -40,7 +40,7 @@ import { HandHistory } from "@/components/HandHistory";
 import { saveHand, type SavedHand } from "@/lib/handHistory";
 import { gapsOf, recordGaps, heroJustActed, endsOnHeroDecision, type Gap } from "@/lib/gapLog";
 import { loadSeat, saveSeat, nextHandSeat, seatNumber, type TableSeat } from "@/lib/tableSeat";
-import { loadStacks, saveStacks } from "@/lib/tableStacks";
+import { loadStacks, saveStacks, rebuy, loadAutoRebuy, saveAutoRebuy } from "@/lib/tableStacks";
 import { settleLive, replayLive, type LiveHand } from "@/lib/liveHand";
 import { WinnerDialog, type PotToAsk } from "@/components/WinnerDialog";
 import { StacksPanel } from "@/components/StacksPanel";
@@ -118,6 +118,9 @@ const Index = () => {
   const [seatStacks, setSeatStacks] = useState<number[]>(() => loadStacks(initSeat?.size ?? 6));
   const [pendingSettle, setPendingSettle] = useState<{ pots: PotToAsk[]; leaveTable: boolean } | null>(null);
   useEffect(() => { saveStacks(seatStacks); }, [seatStacks]);
+  // recave automatique (réglage gardé dans le navigateur)
+  const [autoRebuy, setAutoRebuy] = useState<boolean>(() => loadAutoRebuy());
+  useEffect(() => { saveAutoRebuy(autoRebuy); }, [autoRebuy]);
   const [pot, setPot] = useState(10);
   const [call, setCall] = useState(0);
   const [actionHistory, setActionHistory] = useState<PlayerAction[]>([]);
@@ -174,6 +177,11 @@ const Index = () => {
   // tapis suivis (cash, table en cours) : tapis de départ de chaque siège, ce qu'il lui reste, tapis effectif pour les conseils
   const tracked = analyzerMode === "cash" && !reviewId && userIdx >= 0 && seatStacks.length === tableSize;
   const heroStart = tracked ? seatStacks[userIdx] : stack;
+  // entre deux mains (rien de saisi) : la recave est possible ; la recave automatique remonte ton tapis à 100 bb
+  const betweenHands = tracked && actionHistory.length === 0;
+  useEffect(() => {
+    if (betweenHands && autoRebuy && seatStacks[userIdx] < 100) setSeatStacks(s => rebuy(s, userIdx));
+  }, [betweenHands, autoRebuy, seatStacks, userIdx]);
   // la main en cours, rejouée par le moteur de règles commun (docs/DECISIONS.md D1) : tapis restants, pots, règlement
   const liveHand = useMemo<LiveHand>(() => ({
     tableSize, dealerIdx, userIdx, stacks: seatStacks, hole, board, actions: actionHistory, folded, shown: shownCards,
@@ -1002,6 +1010,7 @@ const Index = () => {
                     toCallBB={userToCall}
                     defaultRaise={defaultRaise}
                     onSeatClick={handleSeatClick}
+                    onRebuy={betweenHands ? () => setSeatStacks(s => rebuy(s, userIdx)) : undefined}
                     onPlayerAction={handlePlayerAction}
                     onModeChange={setSeatMode}
                     onSizeChange={handleSizeChange}
@@ -1051,7 +1060,7 @@ const Index = () => {
                     </div>
                   )}
                   {tracked && dealerIdx >= 0 && (
-                    <StacksPanel stacks={seatStacks} labelOf={stackLabel} onChange={setSeatStacks}
+                    <StacksPanel stacks={seatStacks} labelOf={stackLabel} onChange={setSeatStacks} autoRebuy={autoRebuy} onAutoRebuy={setAutoRebuy}
                       order={Array.from({ length: tableSize }, (_, i) => i).sort((a, b) => seatNumber(a, userIdx, tableSize) - seatNumber(b, userIdx, tableSize))} />
                   )}
                   {pendingSettle && (

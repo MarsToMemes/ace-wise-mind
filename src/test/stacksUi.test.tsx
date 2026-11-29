@@ -48,4 +48,20 @@ describe("panneau « Tapis des joueurs »", () => {
     fireEvent.click(screen.getByRole("button", { name: /tous à 100/i }));
     expect(onChange).toHaveBeenLastCalledWith(Array(6).fill(100));
   });
+  it("« Recaver » à côté de chaque siège sous 100 bb : le remet à 100 bb", () => {
+    const onChange = vi.fn();
+    render(<StacksPanel stacks={stacks} order={[0, 1, 2, 3, 4, 5]} labelOf={labelOf} onChange={onChange} />);
+    fireEvent.click(screen.getByText(/Tapis des joueurs/));
+    const buttons = screen.getAllByRole("button", { name: /^Recaver/ });
+    expect(buttons).toHaveLength(2);                                   // 80 et 45 bb
+    fireEvent.click(screen.getByRole("button", { name: "Recaver Siège 6" }));
+    expect(onChange).toHaveBeenLastCalledWith([100, 80, 100, 120, 100, 100]);
+  });
+  it("case « Recave automatique »", () => {
+    const onAuto = vi.fn();
+    render(<StacksPanel stacks={stacks} order={[0, 1, 2, 3, 4, 5]} labelOf={labelOf} onChange={() => {}} autoRebuy={false} onAutoRebuy={onAuto} />);
+    fireEvent.click(screen.getByText(/Tapis des joueurs/));
+    fireEvent.click(screen.getByRole("checkbox", { name: /recave automatique/i }));
+    expect(onAuto).toHaveBeenCalledWith(true);
+  });
 });
