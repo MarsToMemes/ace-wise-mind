@@ -1101,3 +1101,47 @@ main est très forte). Vraie main du site hors de la range suivie : 0 sur 1 901.
 (range des règles de ligne), 1 000 donnes : −22,7 ± 48,2 (pas de différence démontrée). B1 5 / 5, A1 28 / 28, A2 sans
 écart (2 000 mains), A3 12 / 12, A4 16 / 16 et 8 / 8, contrôles de l'exploiteur 24 / 24 et 32 / 32, river lue en un seul
 calcul 90 / 90.
+
+## D48 — Face à un tapis, la main très forte paie aussi (faille du banc B3, suite) · retenu · 2026-11-29
+
+**Constat (analyse de B3 après D47).** La défense minimale (D46) paie exactement le haut de ta range, et seulement lui.
+Avec ta vraie range (D47), plus étroite et plus forte, ce haut ne contient plus toutes tes mains fortes : face aux tapis
+du flop et de la turn, le site s'est couché avec 11 brelans, 2 quintes et 1 couleur (part de pot réelle ≈ 97 %).
+
+**Mesure avant de corriger** (`tests-solveur/b3/mesureForte.ts`, analyse 2026-11-29-1421, 199 tapis dont 182 couchés).
+Règle étudiée : payer aussi quand l'équité exacte de ta main contre le haut de la range de départ de l'adversaire est au
+moins égale à la cote du call. Selon la taille de ce haut : 5 % → 7 mains payées en plus, +90,1 bb/100 ; 10 % → 14,
++183,8 ; 20 % → 23, +264,2 (11 brelans, 2 quintes, 1 couleur, 3 deux paires, 6 paires de part réelle moyenne 76 %). Les
+mains payées en plus ont toutes gagné à payer, aux trois tailles. Choix de l'utilisateur : 20 %.
+
+**Choix.** La défense minimale devient un plancher. Face à un tapis, on paie si la main est dans le haut de ta range
+(D46, inchangé) **ou** si son équité exacte (toutes les fins de board) contre les 20 % les plus forts de la range de
+départ de l'adversaire est au moins égale au prix du call (à payer / (pot + à payer)). Range de départ de l'adversaire :
+celle de sa ligne préflop, sans les filtres de ses actions postflop (une ligne inhabituelle ne doit pas la vider), moins
+les cartes mortes ; « les plus forts » = classés par force à l'abattage sur le board actuel, jusqu'à 20 % du poids. Même
+règle dans le garde-fou du solveur et dans le rejeu de ta vraie range. Le texte de la défense le dit : « elle reste
+rentable même contre les 20 % les plus forts de sa range (X % d'équité, il en faut Y %) : tu paies ». Fichiers :
+`engines/allInDefense.ts` (`STRONG_SHARE`, `topOfRange`, `exactEquity`), `engines/postflopAdvisor.ts`,
+`lib/postflopContext.ts`, `components/DecisionVerdict.tsx`, `lib/selfRangePage.ts`.
+
+**Limites.** Un adversaire qui ne fait tapis qu'avec le haut de sa range battrait les paires payées par cette règle
+(elles ne sont rentables que contre ses 20 % les plus forts). Le haut de range ne tient pas compte de ses actions
+postflop. Le calcul exact ajoute du temps face à un tapis au flop (toutes les fins de board).
+
+**Écartés.** Payer toujours avec brelan ou mieux (règle par catégorie : ignore la cote et les boards dangereux). Équité
+contre la range que le site prête à l'adversaire après ses actions (trop étroite ou vide après une ligne rare : c'est ce
+qui faisait coucher les brelans). Élargir la défense minimale (paierait aussi des mains faibles, sans viser les fortes).
+Haut de 5 % ou 10 % (moins de gain mesuré, aucune main perdante en plus à 20 %).
+
+**Tests.** `src/test/allInDefenseStrong.test.tsx` (T1–T5) : brelan hors du haut de ta range forte → payer ; top pair
+moyenne → toujours se coucher ; haut de ta range → payer ; garde-fou du solveur → CALL ; plancher : toute main payée par
+D46 l'est encore, et sans range de départ adverse rien ne change.
+
+**Mesures** (graine 20261125, mêmes donnes ; rapport 2026-11-29-1453 ; bb/100, intervalle à 95 %, corrigé de la chance).
+Exploiteur contre le site : après D47 **+424 ± 118**, après D48 **+353 ± 111** (−71 ; les intervalles se recouvrent :
+baisse non démontrée). B4 : la page après D48 contre la même avant (98a7b8e, joueur de la page des deux côtés), 1 000
+donnes : **+9,3 ± 19,4** (pas de différence démontrée). Analyse (rapport 2026-11-29-2006-analyse-b3, sans correction de la
+chance) : total de l'exploiteur 494,3 → 410,8 ; perte du site sur ses couchés face aux tapis : flop 269,5 → 78,2,
+turn 378,3 → 217,3 ; plus aucun brelan, quinte ni couleur couché face à un tapis (restent hauteur, paire et deux paires,
+part réelle moyenne 25 %, 38 %, 37 %). Défense prévue / réelle : flop 6 % / 6 %, turn 13 % / 16 %. B1 5 / 5, A1 28 / 28,
+A2 sans écart (2 000 mains), A3 12 / 12, A4 16 / 16 et 8 / 8, contrôles de l'exploiteur 24 / 24 et 32 / 32.
