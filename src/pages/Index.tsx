@@ -87,7 +87,7 @@ import { FooterDisclaimer } from "@/components/FooterDisclaimer";
 import { trackPot } from "@/lib/potTracker";
 import { siteView } from "@/lib/siteView";
 import { postflopContext } from "@/lib/postflopContext";
-import { pastHeroNodes, type PageFixed } from "@/lib/selfRangePage";
+import { pastHeroNodes, rememberSolver, nodeKey, type PageFixed } from "@/lib/selfRangePage";
 import { useSelfRange } from "@/hooks/use-self-range";
 import { VoiceInput } from "@/components/VoiceInput";
 import type { VoiceResult, VoiceTable } from "@/lib/voiceInput";
@@ -407,25 +407,30 @@ const Index = () => {
   const pfInput = useMemo(() => ({
     ...pfFixed, currentStreet, hole, board, actionHistory, dynamicPot, userToCall, effStack, effLeft, stakes, currentBet, minRaiseTo, potState, potOpts, liveHand,
   }), [pfFixed, currentStreet, hole, board, actionHistory, dynamicPot, userToCall, effStack, effLeft, stakes, currentBet, minRaiseTo, potState, potOpts, liveHand]);
-  const postflopCtx = useMemo(() => postflopContext(pfInput), [pfInput]);
-  // ta vraie range : tes décisions passées de la main rejouées avec le conseil (D47, étape 3b), calculée sans figer la page
+  // la range de départ et tes décisions passées ne dépendent pas de ta vraie range : calcul de base, sans le solveur
+  const postflopBase = useMemo(() => postflopContext({ ...pfInput, skipEndgame: true }), [pfInput]);
+  // ta vraie range : tes décisions passées de la main rejouées avec le conseil ou le solveur (D47, étapes 3b-3c)
   const pastNodes = useMemo(
-    () => (postflopCtx && hole.length === 2 ? pastHeroNodes(liveHand, pfFixed, { tracked, stack, potTyped: pot, callTyped: call }) : null),
-    [postflopCtx, hole, liveHand, pfFixed, tracked, stack, pot, call],
+    () => (postflopBase && hole.length === 2 ? pastHeroNodes(liveHand, pfFixed, { tracked, stack, potTyped: pot, callTyped: call }) : null),
+    [postflopBase, hole, liveHand, pfFixed, tracked, stack, pot, call],
   );
-  const selfKey = useMemo(() => (postflopCtx && pastNodes?.length
-    ? JSON.stringify([hole, board, actionHistory.map(a => [a.seatIdx, a.street, a.type, a.amountBB]), postflopCtx.heroStart.length, postflopCtx.heroStart[0]?.cards, pfFixed.exploitMode, pfFixed.analyzerMode])
-    : ""), [postflopCtx, pastNodes, hole, board, actionHistory, pfFixed]);
-  const selfRange = useSelfRange(postflopCtx?.heroStart ?? null, pastNodes, selfKey);
-  const postflopSelf = useMemo(
-    () => (selfRange.status === "done" && selfRange.result ? postflopContext({ ...pfInput, heroRangeOverride: selfRange.result.range, skipEndgame: true }) : null),
-    [selfRange, pfInput],
-  );
-  const postflopAdvice = postflopSelf?.advice ?? postflopCtx?.advice ?? null;
+  const selfKey = useMemo(() => (postflopBase && pastNodes?.length
+    ? JSON.stringify([hole, board, actionHistory.map(a => [a.seatIdx, a.street, a.type, a.amountBB]), postflopBase.heroStart.length, postflopBase.heroStart[0]?.cards, pfFixed.exploitMode, pfFixed.analyzerMode])
+    : ""), [postflopBase, pastNodes, hole, board, actionHistory, pfFixed]);
+  const selfRange = useSelfRange(postflopBase?.heroStart ?? null, pastNodes, selfKey, currentStreet);
+  const selfDone = selfRange.status === "done" && !!selfRange.result;
+  // le conseil et le solveur avec ta vraie range ; le solveur attend qu'elle soit prête (pas de calcul en double)
+  const postflopCtx = useMemo(() => postflopContext({
+    ...pfInput,
+    heroRangeOverride: selfDone ? selfRange.result!.range : null,
+    heroRangeStreetStart: selfDone ? selfRange.result!.streetStart : null,
+    skipEndgame: !!pastNodes?.length && !selfDone,
+  }), [pfInput, selfDone, selfRange.result, pastNodes]);
+  const postflopAdvice = postflopCtx?.advice ?? null;
   const selfRangeNote = selfRange.status === "running"
     ? `ta range est en calcul (${Math.round(selfRange.progress * 100)} %)`
     : selfRange.status === "done" && selfRange.result
-      ? `ta range : ${selfRange.result.nodes} décision${selfRange.result.nodes > 1 ? "s" : ""} passée${selfRange.result.nodes > 1 ? "s" : ""} rejouée${selfRange.result.nodes > 1 ? "s" : ""} (${selfRange.result.range.length} mains)${selfRange.result.heroInRange ? "" : " · tu as joué autrement que le conseil : range approchée"}`
+      ? `ta range : ${selfRange.result.nodes} décision${selfRange.result.nodes > 1 ? "s" : ""} passée${selfRange.result.nodes > 1 ? "s" : ""} rejouée${selfRange.result.nodes > 1 ? "s" : ""}${selfRange.result.solverNodes ? `, dont ${selfRange.result.solverNodes} avec le solveur` : ""} (${selfRange.result.range.length} mains)${selfRange.result.heroInRange ? "" : " · tu as joué autrement que le conseil : range approchée"}`
       : null;
   const endgameKey = useMemo(() => {
     const e = postflopCtx?.endgame;
@@ -435,6 +440,11 @@ const Index = () => {
     return JSON.stringify([e.street, e.board, e.startPot, e.stack, e.hero, e.heroCards, e.path, e.rake, h]);
   }, [postflopCtx]);
   const endgame = useEndgameSolve(postflopCtx?.endgame ?? null, endgameKey);
+  // retient la stratégie du solveur pour toute ta range à ce nœud : rejouer cette décision plus tard (D47, étape 3c)
+  useEffect(() => {
+    if (endgame.status === "done" && endgame.result?.heroActions && (currentStreet === "Turn" || currentStreet === "River"))
+      rememberSolver(nodeKey(currentStreet, board, actionHistory), endgame.result.heroActions);
+  }, [endgame, currentStreet, board, actionHistory]);
   const multiwayJob = postflopCtx?.multiway ?? null;
   const multiwayKey = useMemo(() => (multiwayJob ? `${spotKey(multiwayJob.spec)}|${multiwayJob.node}|${multiwayJob.player}|${multiwayJob.hand}` : ""), [multiwayJob]);
   const multiway = useMultiwaySolve(multiwayJob, multiwayKey);

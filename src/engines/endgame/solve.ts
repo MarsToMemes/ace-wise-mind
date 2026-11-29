@@ -57,6 +57,9 @@ export interface EndgameResult {
   /** Rendu par la mémoire des spots (déjà calculé) : `ms` est alors le temps de relecture. */
   fromMemory?: boolean;
   heroInRange: boolean;
+  /** Action principale (la plus jouée) de chaque main de ta range au point où tu joues (clé : les deux cartes triées).
+   *  Sert à rejouer tes décisions passées prises avec le solveur (D47, étape 3c). */
+  heroActions?: Record<string, ActKind>;
 }
 
 const fmt = (x: number) => (Math.round(x * 10) / 10).toString().replace(".", ",");
@@ -148,11 +151,19 @@ function assemble(inp: EndgameInput, p: Prepared, reach: [Float32Array, Float32A
     return { label: actionLabel(a, target), freq: totalReach > 0 ? tot / totalReach : 0, with: withCats };
   });
 
+  // action principale de chaque main de ta range (la première des plus jouées, comme pour ta main)
+  const heroActions: Record<string, ActKind> = {};
+  const nA = target.actions.length;
+  s.hs[hero].cards.forEach((c, h) => {
+    let b = 0;
+    for (let k = 1; k < nA; k++) if (st[k * n + h] > st[b * n + h]) b = k;
+    heroActions[keyOf(c[0], c[1])] = target.actions[b].kind;
+  });
   return {
     street: inp.street, actions, range,
     exploitPct: exploit,
     iterations: s.iterations, ms: Date.now() - t0,
-    combos: [s.hs[0].n, s.hs[1].n], heroInRange,
+    combos: [s.hs[0].n, s.hs[1].n], heroInRange, heroActions,
   };
 }
 

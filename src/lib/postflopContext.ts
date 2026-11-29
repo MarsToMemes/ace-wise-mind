@@ -34,6 +34,8 @@ export interface PostflopContextInput {
   heroRangeOverride?: Combo[] | null;
   /** Sans l'entrée du solveur de fin de main (rejouer tes décisions passées n'en a pas besoin). */
   skipEndgame?: boolean;
+  /** Ta vraie range au début de la street (étape 3c) : celle que reçoit le solveur, qui rejoue lui-même la street. */
+  heroRangeStreetStart?: Combo[] | null;
 }
 
 export interface PostflopContext {
@@ -174,10 +176,11 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
         const egStack = Math.max(0, effStack - heroPut);
         const heroPl: 0 | 1 = heroFirst ? 0 : 1;
         const villainEg = filterByLine(villainBase, board, villainLine);
+        const heroEg = inp.heroRangeStreetStart ? removeDead(inp.heroRangeStreetStart, board) : heroRangeLine;
         const kind = { Check: "check", Bet: "bet", Raise: "raise", Call: "call", Fold: "fold" } as const;
         if (egStack > 0 && startPot > 0) endgame = {
           street: currentStreet, board: board.slice(0, currentStreet === "Turn" ? 4 : 5), startPot, stack: egStack,
-          ranges: heroFirst ? [heroRangeLine, villainEg] : [villainEg, heroRangeLine],
+          ranges: heroFirst ? [heroEg, villainEg] : [villainEg, heroEg],
           hero: heroPl, heroCards: [hole[0], hole[1]],
           path: actionHistory.filter(a => a.street === currentStreet && (a.seatIdx === userIdx || a.seatIdx === vSeat))
             .map(a => ({ player: (a.seatIdx === userIdx ? heroPl : 1 - heroPl) as 0 | 1, kind: kind[a.type], to: a.amountBB })),

@@ -8,7 +8,7 @@ export interface SelfRangeState { status: "idle" | "running" | "done"; progress:
 const cache = new Map<string, SelfRangeResult>();
 
 /** Ta vraie range (D47, étape 3b), calculée par morceaux sans figer la page ; recommencée si la main change. */
-export function useSelfRange(start: Combo[] | null, nodes: PastNode[] | null, key: string): SelfRangeState {
+export function useSelfRange(start: Combo[] | null, nodes: PastNode[] | null, key: string, currentStreet?: string): SelfRangeState {
   const [state, setState] = useState<SelfRangeState>({ status: "idle", progress: 0, result: null });
   useEffect(() => {
     if (!start || !nodes || !nodes.length || !key) { setState({ status: "idle", progress: 0, result: null }); return; }
@@ -23,7 +23,7 @@ export function useSelfRange(start: Combo[] | null, nodes: PastNode[] | null, ke
       last = now;
       setState(s => ({ ...s, progress: p }));
     };
-    selfRangeOnPage(start, nodes, { cancelled: () => stop, onProgress })
+    selfRangeOnPage(start, nodes, { cancelled: () => stop, onProgress, currentStreet })
       .then(r => {
         if (stop || !r) return;
         cache.set(key, r);

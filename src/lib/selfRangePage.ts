@@ -10,6 +10,20 @@ import { postflopContext, type PostflopContextInput } from "@/lib/postflopContex
 import type { PostflopAdvice } from "@/engines/postflopAdvisor";
 import { SelfRangeTracker } from "@/engines/selfRange";
 import type { Combo } from "@/engines/rangeVsRange";
+import { allInDefense, isTerminalCall } from "@/engines/allInDefense";
+
+// ------------------------------------------------------------------ mémoire des décisions du solveur (étape 3c)
+/** Clé d'un nœud de la main : street, board, actions saisies jusque-là. */
+export const nodeKey = (street: string, board: string[], actions: PlayerAction[]) =>
+  JSON.stringify([street, board, actions.map(a => [a.seatIdx, a.street, a.type, a.amountBB])]);
+const solverMemory = new Map<string, Record<string, string>>();
+/** Retient l'action principale du solveur pour chaque main de ta range à ce nœud (rendue par le solveur de fin de main). */
+export function rememberSolver(key: string, heroActions: Record<string, string>) {
+  solverMemory.set(key, heroActions);
+  if (solverMemory.size > 200) solverMemory.delete(solverMemory.keys().next().value as string);
+}
+export const solverAt = (key: string) => solverMemory.get(key);
+const ck = (a: string, b: string) => (a < b ? a + b : b + a);
 
 export type ActKind = "fold" | "check" | "call" | "bet" | "raise";
 
@@ -26,6 +40,15 @@ export function adviceKind(a: PostflopAdvice, toCallBB: number, canRaise?: boole
   }
 }
 
+/** Type d'une action du solveur de fin de main (fold, check, call, bet, raise, allin) face à ce que tu dois payer. */
+export function solverKind(kind: string, toCallBB: number, canRaise?: boolean): ActKind {
+  const facing = toCallBB > 0;
+  if (kind === "allin") return facing ? (canRaise === false ? "call" : "raise") : "bet";
+  if (kind === "fold") return facing ? "fold" : "check";
+  if (kind === "check") return facing ? "call" : "check";
+  return kind as ActKind;
+}
+
 /** Type d'une action saisie sur la table. */
 export const actionKind = (a: PlayerAction): ActKind =>
   a.type === "Fold" ? "fold" : a.type === "Check" ? "check" : a.type === "Call" ? "call" : a.type === "Bet" ? "bet" : "raise";
@@ -38,11 +61,11 @@ export type PageFixed = Omit<PostflopContextInput, "currentStreet" | "hole" | "b
 
 export interface PastNode { index: number; action: PlayerAction; input: PostflopContextInput }
 
-/** Tes décisions passées après le flop (flop et turn), avec l'entrée du conseil de la page juste avant chacune. */
+/** Tes décisions passées après le flop, avec l'entrée du conseil de la page juste avant chacune. */
 export function pastHeroNodes(live: LiveHand, fixed: PageFixed, sv: { tracked: boolean; stack: number; potTyped: number | string; callTyped: number | string }): PastNode[] {
   const out: PastNode[] = [];
   live.actions.forEach((a, index) => {
-    if (a.seatIdx !== live.userIdx || (a.street !== "Flop" && a.street !== "Turn")) return;
+    if (a.seatIdx !== live.userIdx || a.street === "Preflop") return;
     const board = live.board.slice(0, STREET_LEN[a.street]);
     if (board.length < STREET_LEN[a.street]) return;
     const liveK: LiveHand = { ...live, board, actions: live.actions.slice(0, index) };
@@ -63,26 +86,50 @@ export function pastHeroNodes(live: LiveHand, fixed: PageFixed, sv: { tracked: b
   return out;
 }
 
-export interface SelfRangeResult { range: Combo[]; nodes: number; calls: number; inconsistent: number; heroInRange: boolean }
+export interface SelfRangeResult {
+  range: Combo[];
+  /** Ta vraie range au début de la street en cours (celle que reçoit le solveur, qui rejoue lui-même la street). */
+  streetStart: Combo[];
+  nodes: number;
+  /** Décisions rejouées avec le solveur (sa stratégie gardée en mémoire), les autres avec le conseiller. */
+  solverNodes: number;
+  calls: number; inconsistent: number; heroInRange: boolean;
+}
 
 /**
  * Vraie range après tes décisions passées. `yieldEvery` : rend la main au navigateur toutes les N mains (la page ne se
  * fige pas) ; `cancelled` : arrêt si la main change ; `onProgress` : part faite (0..1).
  */
-export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: { yieldEvery?: number; cancelled?: () => boolean; onProgress?: (p: number) => void } = {}): Promise<SelfRangeResult | null> {
+export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: { yieldEvery?: number; cancelled?: () => boolean; onProgress?: (p: number) => void; currentStreet?: string } = {}): Promise<SelfRangeResult | null> {
   const every = opts.yieldEvery ?? 6;
   let done = 0;
   const total = Math.max(1, nodes.length * start.length);
   const pause = () => new Promise<void>(r => setTimeout(r, 0));
   // la stratégie de chaque nœud est calculée ici, main par main, pour pouvoir rendre la main au navigateur
   const tracker = new SelfRangeTracker<PastNode>(start, () => [], n => n.input.board);
+  const ORDER = ["Flop", "Turn", "River"];
+  let streetStart: Combo[] | null = null, solverNodes = 0;
   for (const node of nodes) {
+    if (!streetStart && opts.currentStreet && ORDER.indexOf(node.input.currentStreet) >= ORDER.indexOf(opts.currentStreet)) streetStart = tracker.range;
     const alive = tracker.alive(node);
     const keys: string[] = [];
+    // décision prise avec le solveur (sa stratégie est en mémoire) : son action principale, garde-fou D46 compris
+    const memo = node.input.currentStreet !== "Flop" ? solverAt(nodeKey(node.input.currentStreet, node.input.board, node.input.actionHistory)) : undefined;
+    if (memo) solverNodes++;
+    const toCall = node.input.userToCall, canRaise = node.input.stakes?.canRaise;
+    const terminal = isTerminalCall({ toCallBB: toCall, heroStackBB: node.input.effLeft, canRaise, opponents: 1 });
     for (let i = 0; i < alive.length; i++) {
       if (opts.cancelled?.()) return null;
-      const ctx = postflopContext({ ...node.input, hole: [alive[i].cards[0], alive[i].cards[1]], heroRangeOverride: tracker.range });
-      keys.push(ctx ? adviceKind(ctx.advice, node.input.userToCall, node.input.stakes?.canRaise) : "");
+      const h: [string, string] = [alive[i].cards[0], alive[i].cards[1]];
+      const sk = memo?.[ck(h[0], h[1])];
+      if (sk) {
+        let k = solverKind(sk, toCall, canRaise);
+        if (k === "fold" && terminal && allInDefense(h, tracker.range, node.input.board, node.input.dynamicPot, toCall).inTop) k = "call";
+        keys.push(k);
+      } else {
+        const ctx = postflopContext({ ...node.input, hole: h, heroRangeOverride: tracker.range });
+        keys.push(ctx ? adviceKind(ctx.advice, toCall, canRaise) : "");
+      }
       if (++done % every === 0) { opts.onProgress?.(done / total); await pause(); }
     }
     tracker.addKeys(node, actionKind(node.action), keys);
@@ -91,5 +138,5 @@ export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: {
   const hole = nodes[0]?.input.hole ?? [];
   const heroInRange = hole.length === 2 && tracker.range.some(c => hk(c.cards[0], c.cards[1]) === hk(hole[0], hole[1]));
   opts.onProgress?.(1);
-  return { range: tracker.range, nodes: nodes.length, calls: tracker.calls, inconsistent: tracker.inconsistent, heroInRange };
+  return { range: tracker.range, streetStart: streetStart ?? tracker.range, nodes: nodes.length, solverNodes, calls: tracker.calls, inconsistent: tracker.inconsistent, heroInRange };
 }
