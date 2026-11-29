@@ -10,6 +10,7 @@ import { EngineReadout, EngineResult } from "@/components/EngineReadout";
 import { AIPanel, AIAnalysis } from "@/components/AIPanel";
 import { PokerTable, TableSize, SeatMode, labelToPosition, seatLabel } from "@/components/PokerTable";
 import { PlayerAction, ActionType } from "@/components/ActionMenu";
+import { guardAction } from "@/lib/actionGuard";
 import {
   evaluateBest, detectDraws, classifyTexture, rangeAdvantage,
   potOdds, adjustedScore, decide, recommendSizing,
@@ -710,7 +711,10 @@ const Index = () => {
   };
 
   const handlePlayerAction = (seatIdx: number, type: ActionType, amountBB: number) => {
-    setActionHistory(prev => [...prev, { seatIdx, street: currentStreet, type, amountBB }]);
+    // toute saisie passe par le moteur de règles avant d'être enregistrée (audit, bug 1)
+    const g = guardAction(liveHand, { seatIdx, street: currentStreet, type, amountBB });
+    if (!g.ok) { toast.error(g.reason); return; }
+    setActionHistory(prev => [...prev, g.action]);
     if (type === "Fold") {
       setFolded(prev => {
         const next = [...prev];
@@ -729,9 +733,16 @@ const Index = () => {
   };
   const applyVoice = (r: VoiceResult) => {
     setVoiceUndo(u => [...u, { actionHistory, folded, hole, flop, turn, river, pickMode }].slice(-20));
-    if (r.actions.length) {
-      setActionHistory(prev => [...prev, ...r.actions]);
-      setFolded(prev => prev.map((f, i) => f || r.actions.some(a => a.seatIdx === i && a.type === "Fold")));
+    // chaque action dictée passe par le même contrôle que la table ; une action refusée n'est pas enregistrée
+    const kept: PlayerAction[] = [];
+    for (const a of r.actions) {
+      const g = guardAction({ ...liveHand, actions: [...actionHistory, ...kept] }, a);
+      if (g.ok) kept.push(g.action);
+      else toast.error(`Dictée : ${g.reason}`);
+    }
+    if (kept.length) {
+      setActionHistory(prev => [...prev, ...kept]);
+      setFolded(prev => prev.map((f, i) => f || kept.some(a => a.seatIdx === i && a.type === "Fold")));
     }
     const nextHole = r.hole ?? hole;
     const nextBoard = r.board ?? board;

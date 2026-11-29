@@ -42,6 +42,8 @@ export const ActionMenu = ({ open, onOpenChange, anchor, currentBet, defaultRais
   const { minAmt, maxAmt } = actionBounds(level, street, stackBB, minRaiseTo);
   const [text, setText] = useState<string>(fmt(Math.min(maxAmt, Math.max(minAmt, defaultRaise))));
   const amt = parseAmount(text);
+  // montant tapé sous la relance (ou la mise) minimum, sans être un tapis : refusé (audit, bug 1)
+  const belowMin = Number.isFinite(amt) && amt < minAmt - 1e-9 && amt < maxAmt - 1e-9;
   // à chaque ouverture, repartir de la taille proposée
   useEffect(() => {
     if (open) setText(fmt(Math.min(maxAmt, Math.max(minAmt, defaultRaise))));
@@ -54,7 +56,10 @@ export const ActionMenu = ({ open, onOpenChange, anchor, currentBet, defaultRais
   };
   const submit = (type: ActionType) => {
     if (type === "Call") return send("Call", currentBet);
-    if (type === "Bet" || type === "Raise") return send(type, Math.max(Number.isFinite(amt) ? amt : minAmt, currentBet || 1));
+    if (type === "Bet" || type === "Raise") {
+      if (belowMin) return;
+      return send(type, Math.max(Number.isFinite(amt) ? amt : minAmt, currentBet || 1));
+    }
     send(type, 0);
   };
   const aggressive: ActionType = level > 0 ? "Raise" : "Bet";
@@ -125,10 +130,15 @@ export const ActionMenu = ({ open, onOpenChange, anchor, currentBet, defaultRais
             <div className="flex gap-2">
               <Input inputMode="decimal" value={text} onFocus={e => e.target.select()}
                 onChange={e => setText(e.target.value)} className="h-9" aria-label={t("action.size")} />
-              <Button size="sm" className="h-9 whitespace-nowrap" onClick={() => submit(aggressive)} disabled={!Number.isFinite(amt) || amt <= 0}>
+              <Button size="sm" className="h-9 whitespace-nowrap" onClick={() => submit(aggressive)} disabled={!Number.isFinite(amt) || amt <= 0 || belowMin}>
                 {level > 0 ? t("action.raise") : t("action.bet")} {Number.isFinite(amt) ? fmt(amt) : ""}
               </Button>
             </div>
+            {belowMin && (
+              <p className="text-[11px] text-destructive" role="alert">
+                {level > 0 ? "Relance" : "Mise"} minimum : {fmt(minAmt)} bb (ou tapis à {fmt(maxAmt)} bb).
+              </p>
+            )}
           </div>
         </div>
       </PopoverContent>

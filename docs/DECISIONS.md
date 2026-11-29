@@ -1145,3 +1145,26 @@ chance) : total de l'exploiteur 494,3 → 410,8 ; perte du site sur ses couchés
 turn 378,3 → 217,3 ; plus aucun brelan, quinte ni couleur couché face à un tapis (restent hauteur, paire et deux paires,
 part réelle moyenne 25 %, 38 %, 37 %). Défense prévue / réelle : flop 6 % / 6 %, turn 13 % / 16 %. B1 5 / 5, A1 28 / 28,
 A2 sans écart (2 000 mains), A3 12 / 12, A4 16 / 16 et 8 / 8, contrôles de l'exploiteur 24 / 24 et 32 / 32.
+
+## D49 — Toute saisie passe par le moteur de règles : relance minimum (audit, bug 1) · retenu · 2026-11-29
+
+**Constat (audit de 64 mains).** Après une ouverture à 2,5 bb, une relance à 3 bb était acceptée (minimum légal : 4 bb).
+Le moteur de règles la signalait déjà (`RAISE_BELOW_MIN`), mais la saisie ne le consultait pas : le montant tapé dans le
+menu d'action était envoyé tel quel (seul le curseur respectait le minimum) et la dictée n'avait pas de minimum.
+
+**Choix.** Un contrôle unique (`lib/actionGuard.ts`) par lequel passent toutes les saisies de la table cash (clic,
+montant tapé, dictée) avant d'être enregistrées : il rejoue la main avec l'action (comme la page, `lib/liveHand.ts`) et
+refuse une relance sous le minimum, une mise sous 1 bb, ou une relance alors que les enchères ne sont pas rouvertes ; le
+message du moteur est affiché. Dans le menu, un montant tapé sous le minimum (et qui n'est pas un tapis) désactive le
+bouton et affiche « Relance minimum : 4 bb (ou tapis à … bb) ». Un tapis reste toujours permis, même sous le minimum ;
+il ne rouvre pas les enchères pour qui a déjà parlé (règle A, D2).
+
+**Écartés.** Corriger d'office 3 en 4 bb (l'utilisateur ne voit pas que sa saisie a changé). Contrôler seulement dans le
+menu (la dictée passait à côté). Réécrire les règles dans le menu (deux copies des règles qui finiraient par diverger).
+
+**Limites.** La table du mode tournoi (`TournamentPanel`) a sa propre saisie, non concernée par l'audit : pas encore
+reliée à ce contrôle.
+
+**Tests.** `src/test/auditMinRaise.test.tsx` : 3 bb refusé, 4 bb accepté, tapis court à 3 bb légal (UTG ne peut plus que
+payer 0,5 ou se coucher, le CO peut relancer à 4,5 au minimum, pas à 4), menu d'action. Avant : 3 échecs sur 4 ; après :
+4 / 4 ; suite complète 665 / 665.
