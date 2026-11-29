@@ -96,15 +96,16 @@ export interface SelfRangeResult {
   calls: number; inconsistent: number; heroInRange: boolean;
 }
 
+type SelfOpts = { yieldEvery?: number; cancelled?: () => boolean; onProgress?: (p: number) => void; currentStreet?: string };
+
 /**
- * Vraie range après tes décisions passées. `yieldEvery` : rend la main au navigateur toutes les N mains (la page ne se
- * fige pas) ; `cancelled` : arrêt si la main change ; `onProgress` : part faite (0..1).
+ * Cœur du calcul, commun à la page et au banc d'essai : rend la main (yield, part faite 0..1) toutes les `yieldEvery`
+ * mains ; `cancelled` : arrêt si la main change (résultat null).
  */
-export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: { yieldEvery?: number; cancelled?: () => boolean; onProgress?: (p: number) => void; currentStreet?: string } = {}): Promise<SelfRangeResult | null> {
+function* selfRangeSteps(start: Combo[], nodes: PastNode[], opts: SelfOpts): Generator<number, SelfRangeResult | null, void> {
   const every = opts.yieldEvery ?? 6;
   let done = 0;
   const total = Math.max(1, nodes.length * start.length);
-  const pause = () => new Promise<void>(r => setTimeout(r, 0));
   // la stratégie de chaque nœud est calculée ici, main par main, pour pouvoir rendre la main au navigateur
   const tracker = new SelfRangeTracker<PastNode>(start, () => [], n => n.input.board);
   const ORDER = ["Flop", "Turn", "River"];
@@ -130,13 +131,31 @@ export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: {
         const ctx = postflopContext({ ...node.input, hole: h, heroRangeOverride: tracker.range });
         keys.push(ctx ? adviceKind(ctx.advice, toCall, canRaise) : "");
       }
-      if (++done % every === 0) { opts.onProgress?.(done / total); await pause(); }
+      if (++done % every === 0) yield done / total;
     }
     tracker.addKeys(node, actionKind(node.action), keys);
   }
-  const hk = (a: string, b: string) => (a < b ? a + b : b + a);
   const hole = nodes[0]?.input.hole ?? [];
-  const heroInRange = hole.length === 2 && tracker.range.some(c => hk(c.cards[0], c.cards[1]) === hk(hole[0], hole[1]));
-  opts.onProgress?.(1);
+  const heroInRange = hole.length === 2 && tracker.range.some(c => ck(c.cards[0], c.cards[1]) === ck(hole[0], hole[1]));
   return { range: tracker.range, streetStart: streetStart ?? tracker.range, nodes: nodes.length, solverNodes, calls: tracker.calls, inconsistent: tracker.inconsistent, heroInRange };
+}
+
+/**
+ * Vraie range après tes décisions passées, sur la page. `yieldEvery` : rend la main au navigateur toutes les N mains
+ * (la page ne se fige pas) ; `cancelled` : arrêt si la main change ; `onProgress` : part faite (0..1).
+ */
+export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: SelfOpts = {}): Promise<SelfRangeResult | null> {
+  const it = selfRangeSteps(start, nodes, opts);
+  for (;;) {
+    const s = it.next();
+    if (s.done) { if (s.value) opts.onProgress?.(1); return s.value; }
+    opts.onProgress?.(s.value);
+    await new Promise<void>(r => setTimeout(r, 0));
+  }
+}
+
+/** Même calcul, d'un seul tenant (banc d'essai : aucune page à garder réactive). */
+export function selfRangeSync(start: Combo[], nodes: PastNode[], currentStreet?: string): SelfRangeResult {
+  const it = selfRangeSteps(start, nodes, { currentStreet, yieldEvery: 1e9 });
+  for (;;) { const s = it.next(); if (s.done) return s.value!; }
 }

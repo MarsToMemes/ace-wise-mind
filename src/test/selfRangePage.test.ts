@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pastHeroNodes, selfRangeOnPage, adviceKind, actionKind, type PageFixed } from "@/lib/selfRangePage";
+import { pastHeroNodes, selfRangeOnPage, selfRangeSync, adviceKind, actionKind, type PageFixed } from "@/lib/selfRangePage";
 import { postflopContext } from "@/lib/postflopContext";
 import type { PlayerAction } from "@/components/ActionMenu";
 import type { LiveHand } from "@/lib/liveHand";
@@ -59,5 +59,14 @@ describe("vraie range sur la page (D47, étape 3b)", () => {
     let stop = false;
     const p = selfRangeOnPage(start, nodes, { cancelled: () => stop, onProgress: () => { stop = true; } });
     expect(await p).toBeNull();
+  }, 60000);
+
+  it("version synchrone (banc d'essai) : même cœur, même range que la page", async () => {
+    const l = live(["Kh", "7h"]);
+    const nodes = pastHeroNodes(l, fixed, sv);
+    const start = postflopContext({ ...nodes[0].input, skipEndgame: true })!.heroStart;
+    const a = (await selfRangeOnPage(start, nodes, { currentStreet: "Turn" }))!;
+    const b = selfRangeSync(start, nodes, "Turn");
+    expect(b).toEqual(a);
   }, 60000);
 });
