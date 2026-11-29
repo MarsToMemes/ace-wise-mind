@@ -42,6 +42,8 @@ export interface SiteView {
   effLeft: number;
   /** Mise la plus haute de la street. */
   currentBet: number;
+  /** Mis sur la street par siège d'après le moteur (plafonné, sans mise rendue) ; null si la main n'est pas saisie dès le préflop. */
+  seatStreet: number[] | null;
   facingBet: boolean;
   /** Relance minimale (montant « à ») d'après le moteur de règles : mise en cours + plus grande relance de la street. */
   minRaiseTo: number | null;
@@ -82,17 +84,22 @@ export function siteView(i: SiteViewInput): SiteView {
       .filter(k => k !== userIdx && !out.has(k) && (street === "Preflop" || acted.has(k)));
     return Math.round(effectiveStack(seatStacks, userIdx, opps) * 10) / 10;
   })();
-  const currentBet = Array.from({ length: tableSize }, (_, k) => potState.contribs[k] ?? 0).reduce((m, v) => Math.max(m, v), 0);
+  const rawBet = Array.from({ length: tableSize }, (_, k) => potState.contribs[k] ?? 0).reduce((m, v) => Math.max(m, v), 0);
   // ce qui est vraiment en jeu pour toi (moteur de règles) : tapis restants, à payer plafonné à ton tapis, pot que tu
   // peux gagner, relance encore possible ; avec le tapis saisi pour tous si les tapis ne sont pas suivis siège par siège
   const stakes = userIdx >= 0 && dealerIdx >= 0
     ? heroStakes({ ...live, stacks: tracked ? seatStacks : Array(tableSize).fill(stack) }) : null;
   // pot de la table : celui du moteur de règles quand toute la main est saisie (un call à tapis ne met que ce que le
   // joueur a, même si la saisie a enregistré la mise entière) ; sinon le pot tapé à la main + les actions saisies
-  const tablePot = potFromActions && stakes ? stakes.fullPot : potState.pot;
+  // audit, bug 2 : main saisie dès le préflop → pot, à payer et mises de la street viennent du moteur (plafonnés au tapis de
+  // chaque joueur, sans la part d'une mise que personne ne peut payer), jamais des montants saisis bruts
+  const fromRules = potFromActions && !!stakes;
+  const tablePot = fromRules ? stakes!.contestedPot : potState.pot;
   // la part d'un adversaire que tu ne peux pas couvrir lui revient : elle n'est pas dans le pot que tu joues
-  const dynamicPot = stakes ? Math.round((tablePot - Math.max(0, stakes.fullPot - stakes.pot)) * 100) / 100 : potState.pot;
-  const userToCall = userIdx >= 0 ? (stakes ? Math.min(potState.toCall(userIdx), stakes.remaining) : potState.toCall(userIdx)) : callTyped;
+  const dynamicPot = fromRules ? stakes!.pot : stakes ? Math.round((tablePot - Math.max(0, stakes.fullPot - stakes.pot)) * 100) / 100 : potState.pot;
+  const userToCall = userIdx >= 0 ? (fromRules ? stakes!.toCall : stakes ? Math.min(potState.toCall(userIdx), stakes.remaining) : potState.toCall(userIdx)) : callTyped;
+  const seatStreet = fromRules ? stakes!.seatStreet : null;
+  const currentBet = seatStreet ? Math.max(0, ...seatStreet) : rawBet;
   const effLeft = stakes ? stakes.effective : effStack;
   // Une vraie mise / relance à payer (et pas seulement la grosse blinde)
   const blindLevel = street === "Preflop" && potFromActions && dealerIdx >= 0 ? 1 : 0;
@@ -115,7 +122,7 @@ export function siteView(i: SiteViewInput): SiteView {
       done = canBet.length <= 1 ? "Main terminée : les autres joueurs sont à tapis, plus de mise possible." : "Main terminée : les enchères de la river sont closes.";
     }
   }
-  return { street, sbIdx, bbIdx, potFromActions, potOpts, potState, effStack, stakes, tablePot, dynamicPot, userToCall, effLeft, currentBet, facingBet, minRaiseTo, done };
+  return { street, sbIdx, bbIdx, potFromActions, potOpts, potState, effStack, stakes, tablePot, dynamicPot, userToCall, effLeft, currentBet, seatStreet, facingBet, minRaiseTo, done };
 }
 
 /** « À payer » proposé par le menu d'action pour un siège : jamais plus que ce qu'il lui reste (call à tapis). */
@@ -131,4 +138,18 @@ export function actionBounds(level: number, street: Street, stackBB: number, min
   // tapis = tout ce qui reste au joueur (un tapis plus court que la relance minimum reste permis)
   const maxAmt = stackBB > 0 ? stackBB : minAmt;
   return { minAmt, maxAmt };
+}
+
+/**
+ * Libellés de la table : dernière action de chaque siège sur la street en cours. Audit, bug 2 : le montant affiché ne
+ * dépasse jamais ce que le moteur compte pour ce siège (son tapis, sans la part que personne ne peut payer).
+ */
+export function tableLabels(actions: PlayerAction[], v: Pick<SiteView, "street" | "seatStreet">): (PlayerAction | null)[] {
+  const n = Math.max(0, ...actions.map(a => a.seatIdx + 1));
+  const arr: (PlayerAction | null)[] = Array(Math.max(n, 10)).fill(null);
+  for (const a of actions) if (a.street === v.street) arr[a.seatIdx] = a;
+  return arr.map((a, i) => {
+    const cap = v.seatStreet?.[i];
+    return a && cap != null && a.amountBB > cap + 1e-9 ? { ...a, amountBB: cap } : a;
+  });
 }

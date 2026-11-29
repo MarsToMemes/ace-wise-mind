@@ -86,7 +86,7 @@ import { getSeatPlayers, addStatsMany, loadPlayers, clearTable, addShownRecord, 
 import { RangeTrackerPanel } from "@/components/RangeTrackerPanel";
 import { FooterDisclaimer } from "@/components/FooterDisclaimer";
 import { trackPot } from "@/lib/potTracker";
-import { siteView } from "@/lib/siteView";
+import { siteView, tableLabels } from "@/lib/siteView";
 import { postflopContext } from "@/lib/postflopContext";
 import { pastHeroNodes, rememberSolver, nodeKey, selfStart, type PageFixed } from "@/lib/selfRangePage";
 import { useSelfRange } from "@/hooks/use-self-range";
@@ -194,15 +194,12 @@ const Index = () => {
   // pot, à payer, tapis effectif : calcul commun à la page et au banc de test (lib/siteView.ts)
   const view = useMemo(() => siteView({ live: liveHand, tracked, stack, potTyped: pot, callTyped: call }), [liveHand, tracked, stack, pot, call]);
   const { potFromActions, potOpts, potState, effStack, currentBet, stakes, tablePot, dynamicPot, userToCall, effLeft, facingBet, minRaiseTo } = view;
+  // mises de la street et libellés : montants du moteur de règles, plafonnés au tapis de chacun (audit, bug 2)
   const streetContribs = useMemo(
-    () => Array.from({ length: tableSize }, (_, i) => potState.contribs[i] ?? 0),
-    [potState, tableSize],
+    () => Array.from({ length: tableSize }, (_, i) => view.seatStreet?.[i] ?? potState.contribs[i] ?? 0),
+    [view.seatStreet, potState, tableSize],
   );
-  const lastActions = useMemo(() => {
-    const arr: (PlayerAction | null)[] = Array(tableSize).fill(null);
-    for (const a of streetActions) arr[a.seatIdx] = a;
-    return arr;
-  }, [streetActions, tableSize]);
+  const lastActions = useMemo(() => tableLabels(streetActions, { street: currentStreet, seatStreet: view.seatStreet }).slice(0, tableSize), [streetActions, currentStreet, view.seatStreet, tableSize]);
   const defaultRaise = Math.max(currentBet * 3, currentBet + 2, Math.round(tablePot * 0.66));
 
   const engineBase = useMemo<EngineResult | null>(() => {
@@ -714,6 +711,7 @@ const Index = () => {
     // toute saisie passe par le moteur de règles avant d'être enregistrée (audit, bug 1)
     const g = guardAction(liveHand, { seatIdx, street: currentStreet, type, amountBB });
     if (!g.ok) { toast.error(g.reason); return; }
+    if (g.note) toast.message(g.note);
     setActionHistory(prev => [...prev, g.action]);
     if (type === "Fold") {
       setFolded(prev => {
@@ -737,7 +735,7 @@ const Index = () => {
     const kept: PlayerAction[] = [];
     for (const a of r.actions) {
       const g = guardAction({ ...liveHand, actions: [...actionHistory, ...kept] }, a);
-      if (g.ok) kept.push(g.action);
+      if (g.ok) { kept.push(g.action); if (g.note) toast.message(`Dictée : ${g.note}`); }
       else toast.error(`Dictée : ${g.reason}`);
     }
     if (kept.length) {

@@ -1168,3 +1168,31 @@ reliée à ce contrôle.
 **Tests.** `src/test/auditMinRaise.test.tsx` : 3 bb refusé, 4 bb accepté, tapis court à 3 bb légal (UTG ne peut plus que
 payer 0,5 ou se coucher, le CO peut relancer à 4,5 au minimum, pas à 4), menu d'action. Avant : 3 échecs sur 4 ; après :
 4 / 4 ; suite complète 665 / 665.
+
+## D50 — Tapis plafonné au tapis réel du joueur, partout (audit, bug 2) · retenu · 2026-11-29
+
+**Constat (audit).** UTG configuré à 30 bb part à tapis ; le conseiller affichait « Call 97,5 BB » et une équité requise
+de 75,9 % au lieu de ~44,7 %. Deux causes : (1) à la saisie, un montant tapé ou dicté n'était pas plafonné au tapis du
+joueur (la dictée prenait le même tapis, 100 bb, pour tous ; le bouton « Tapis », lui, plafonnait déjà) ; (2) dans la
+page, « à payer », la mise la plus haute et les libellés de la table venaient des montants saisis bruts, alors que le
+moteur de règles, lui, plafonnait déjà (le pot de 34 bb était juste, pas le call de 97,5).
+
+**Choix.** (1) Le contrôle commun des saisies (D49) ramène une mise ou une relance au tapis du joueur, un call à ce qu'il
+doit vraiment (jamais plus que son tapis), et compte un tapis plus court que la mise à payer comme un call à tapis (le
+moteur refusait une « relance » sous la mise en cours) ; la correction est affichée. (2) Quand la main est saisie dès le
+préflop, la page prend au moteur (`lib/heroStakes.ts`) : à payer, pot, mises de la street par siège et libellés, sans la
+part d'une mise que personne ne peut payer (elle revient à son auteur : MP à 150 bb face à 80 et 30 ne met en jeu que
+80). Le conseiller, l'Alpha Engine et les autres panneaux reçoivent ces montants (pot et « à payer » de `lib/siteView.ts`).
+
+**Rake.** Le seuil de 27,5 / 61,5 = 44,7 % de l'audit est sans rake ; la page compte le rake de la table (5 % plafonné à
+3 bb, le pot verra le flop) : 27,5 / (61,5 − 3) = 47,0 %. Les deux conventions sont affichées par le correctif du bug 3.
+
+**Limites.** Main saisie à partir du flop (pot tapé à la main) : calcul inchangé. Un call enregistré trop gros avant ce
+correctif est affiché au plus au total de la street du joueur (ex. 30 au lieu de 27,5). Table du mode tournoi : non reliée.
+
+**Écartés.** Corriger seulement l'affichage (la main enregistrée resterait fausse pour la suite). Refuser un tapis tapé
+trop gros (c'est l'intention du joueur : il est à tapis).
+
+**Tests.** `src/test/auditAllInCap.test.ts` : tapis d'UTG ramené à 30 et call ramené à 27,5 ; à payer 27,5, pot 34,
+44,7 % sans rake (même avec 100 enregistré) ; montants reçus par l'Alpha Engine ; UTG 80 / MP 150 / BTN 30 : libellés
+80 / 80 / 30 et pot 191,5. Avant : 4 échecs sur 4 ; après : 4 / 4 ; suite complète 669 / 669.
