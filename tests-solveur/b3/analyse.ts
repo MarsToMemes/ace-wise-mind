@@ -13,6 +13,7 @@ import { deal, playGame, type Player } from "../b4/match";
 import { adviceFor } from "../b4/joueur";
 import { decide, adviceAt, myRange, type View, type Choice } from "../b4/joueurPage";
 import { handPercentile } from "@/engines/postflopRanges";
+import { slotsFor } from "@/engines/matchupRanges";
 import { minimumDefense } from "@/engines/allInDefense";
 import { makeLBR, newStats, sharesVs } from "./lbr";
 import { sitePolicy, type Hole } from "./politique";
@@ -26,7 +27,7 @@ export interface Reponse {
 export interface Partie { contrib: number; fin: string; street: string; derniere: string }
 /** Face à un tapis (flop, turn) : défense prévue (défense minimale sur la range que le site s'attribue) et défense réelle
  *  (part de sa vraie range — celle que l'exploiteur suit en rejouant sa stratégie — qui est dans ce « haut de range »). */
-export interface RangePropre { street: string; mdf: number; defenseReelle: number; vraieMasse: number; vraieCombos: number; modeleCombos: number; centileMoyen: number; mainCentileModele: number; mainCentileVrai: number }
+export interface RangePropre { hole: string[]; board: string[]; lbrHole: string[]; villainSlot: string; pot: number; toCall: number; act: string; part: number; street: string; mdf: number; defenseReelle: number; vraieMasse: number; vraieCombos: number; modeleCombos: number; centileMoyen: number; mainCentileModele: number; mainCentileVrai: number }
 
 export function analyseDeals(seed: number, ks: number[]) {
   const parties: Partie[] = [], reponses: Reponse[] = [], propre: RangePropre[] = [];
@@ -68,7 +69,7 @@ export function analyseDeals(seed: number, ks: number[]) {
               let top = 0, tot = 0, cs = 0;
               for (const x of vraie) { const p = handPercentile(x.h, model, v.board); tot += x.w; cs += x.w * p; if (p >= 1 - mdf) top += x.w; }
               const mineVrai = (() => { const me = handPercentile(v.hole, vraie.map(x => ({ cards: x.h, w: x.w })), v.board); return me; })();
-              propre.push({ street: v.street, mdf, defenseReelle: tot > 0 ? top / tot : 0, vraieMasse: tot, vraieCombos: vraie.length, modeleCombos: model.length, centileMoyen: tot > 0 ? cs / tot : 0, mainCentileModele: handPercentile(v.hole, model, v.board), mainCentileVrai: mineVrai });
+              propre.push({ hole: v.hole, board: v.board, lbrHole, villainSlot: v.pfr === v.me ? slotsFor(v.pfrPos, v.callPos, "srp").caller : slotsFor(v.pfrPos, v.callPos, "srp").pfr, pot: v.pot, toCall: v.toCall, act: c.kind, part, street: v.street, mdf, defenseReelle: tot > 0 ? top / tot : 0, vraieMasse: tot, vraieCombos: vraie.length, modeleCombos: model.length, centileMoyen: tot > 0 ? cs / tot : 0, mainCentileModele: handPercentile(v.hole, model, v.board), mainCentileVrai: mineVrai });
             }
             reponses.push({
               street: v.street, taille: lastLbr.label, act: c.kind, allIn: lastLbr.allIn || v.toCall >= v.remaining - 1e-9,
