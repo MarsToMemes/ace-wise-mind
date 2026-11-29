@@ -55,7 +55,9 @@ export async function runB4(o: { seed: number; deals: number; old: string; match
     const cur = join(tmp, "actuelle.cjs"), sans = join(tmp, "sans-vraie-range.cjs"), prev = join(tmp, "ancienne.cjs"), worker = join(tmp, "ouvrier.cjs");
     await bundle(join(root, "tests-solveur/b4/joueurPage.ts"), join(root, "src"), cur);
     await bundle(join(root, "tests-solveur/b4/joueurPage.ts"), join(root, "src"), sans);
-    await bundle(join(root, "tests-solveur/b4/joueur.ts"), join(old, "src"), prev);
+    // ancienne version : l'ancien joueur du banc (par défaut) ou le joueur construit sur la page (B4_JOUEUR_ANCIEN=page,
+    // pour une version qui a déjà les fonctions de la page, D47 et après)
+    await bundle(join(root, process.env.B4_JOUEUR_ANCIEN === "page" ? "tests-solveur/b4/joueurPage.ts" : "tests-solveur/b4/joueur.ts"), join(old, "src"), prev);
     await bundle(join(root, "tests-solveur/b4/ouvrier.ts"), join(root, "src"), worker);
     const versions: Record<string, { bundle: string; cash100: string; opts?: object }> = {
       actuelle: { bundle: cur, cash100: join(root, "public/solver/cash100.json") },
