@@ -135,7 +135,7 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     const vf = exploit.villainFile;
     const villainAggressive = vf ? estimateStats(vf.counters).af >= 2 : false;
     const advice = advisePostflop({
-      street: currentStreet as PostStreet, board, hole, heroRange, villainRange,
+      street: currentStreet as PostStreet, board, hole, heroRange, villainRange, villainStart: removeDead(villainBase, hole),
       heroInPosition: !heroFirst, heroIsPfr, potBB: dynamicPot, toCallBB: userToCall, heroStackBB: effLeft,
       canRaise: stakes?.canRaise, betLevel: currentBet, minRaiseTo, heroCheckedThisStreet: actionHistory.some(a => a.street === currentStreet && a.seatIdx === userIdx && a.type === "Check")
         && !actionHistory.some(a => a.street === currentStreet && a.seatIdx === userIdx && (a.type === "Bet" || a.type === "Raise")),

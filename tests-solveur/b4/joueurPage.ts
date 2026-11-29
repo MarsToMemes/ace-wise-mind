@@ -217,8 +217,8 @@ function riverNode(st: PageState): RiverNode | null {
 }
 
 /** Garde-fou D46 de la page (DecisionVerdict) : le solveur se couche avec une main du haut de ta range → call. */
-function guard(v: View, c: Choice, main: string, inTop: boolean | undefined, canCall: boolean): Choice {
-  return main === "fold" && inTop && canCall ? { kind: "call", how: "garde-fou" } : c;
+function guard(v: View, c: Choice, main: string, call: boolean | undefined, canCall: boolean): Choice {
+  return main === "fold" && call && canCall ? { kind: "call", how: "garde-fou" } : c;
 }
 
 /**
@@ -236,7 +236,7 @@ export function riverPolicy(v: View): ((h: [string, string]) => Choice | null) |
     const c = riverChoice(v, best);
     if (best.kind !== "fold") return c;
     const adv = ctxAt(st, h)?.advice;
-    return guard(v, c, best.kind, adv?.defense?.inTop, canCall);
+    return guard(v, c, best.kind, adv?.defense?.call, canCall);
   };
 }
 
@@ -264,12 +264,12 @@ export function decide(v: View): Choice {
     const node = riverNode(st), b = node?.pick(v.hole);
     if (node && b !== null && b !== undefined) {
       const main = node.actions[b];
-      return guard(v, riverChoice(v, main), main.kind, ctx.advice.defense?.inTop, node.actions.some(a => a.kind === "call"));
+      return guard(v, riverChoice(v, main), main.kind, ctx.advice.defense?.call, node.actions.some(a => a.kind === "call"));
     }
     const res = riverSolvePage(ctx.endgame);
     if (res) {
       const main = res.actions.reduce((x, y) => (y.freq > x.freq ? y : x));
-      return guard(v, riverChoice(v, main), main.kind, ctx.advice.defense?.inTop, res.actions.some(a => a.kind === "call"));
+      return guard(v, riverChoice(v, main), main.kind, ctx.advice.defense?.call, res.actions.some(a => a.kind === "call"));
     }
   }
   return choiceFromAdvice(v, ctx.advice as never);

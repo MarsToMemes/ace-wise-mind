@@ -10,7 +10,7 @@ import { postflopContext, type PostflopContextInput } from "@/lib/postflopContex
 import type { PostflopAdvice } from "@/engines/postflopAdvisor";
 import { SelfRangeTracker } from "@/engines/selfRange";
 import type { Combo } from "@/engines/rangeVsRange";
-import { allInDefense, isTerminalCall } from "@/engines/allInDefense";
+import { isTerminalCall } from "@/engines/allInDefense";
 
 // ------------------------------------------------------------------ mémoire des décisions du solveur (étape 3c)
 /** Clé d'un nœud de la main : street, board, actions saisies jusque-là. */
@@ -134,7 +134,7 @@ function* selfRangeSteps(start: Combo[], nodes: PastNode[], opts: SelfOpts): Gen
       const sk = memo?.[ck(h[0], h[1])];
       if (sk) {
         let k = solverKind(sk, toCall, canRaise);
-        if (k === "fold" && terminal && allInDefense(h, tracker.range, node.input.board, node.input.dynamicPot, toCall).inTop) k = "call";
+        if (k === "fold" && terminal && postflopContext({ ...node.input, hole: h, heroRangeOverride: tracker.range })?.advice.defense?.call) k = "call";
         keys.push(k);
       } else {
         const ctx = postflopContext({ ...node.input, hole: h, heroRangeOverride: tracker.range });

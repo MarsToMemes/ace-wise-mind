@@ -77,7 +77,7 @@ describe("défense minimale face à un tapis (D46)", () => {
       status: "done", progress: 1, note: null, guard: null,
       result: { street: "River", actions: [{ kind: "fold", to: 0, label: "Fold", freq: 0.7, ev: 0 }, { kind: "call", to: 30, label: "Call 30", freq: 0.3, ev: 1 }], range: [], exploitPct: 0.2, iterations: 500, ms: 900, combos: [100, 100], heroInRange: true },
     } as never;
-    const postflop = { action: "call", label: "Call 30 BB", verb: "CALL", allIn: true, pct: 100, mix: [], role: "showdown", reasons: [], plan: [], stats: { rangeEquity: 50, handEquity: 40, eqEdge: 0, nutEdge: 0, percentile: 70, spr: 0.5 }, defense: { mdf: 0.5, percentile: 0.7, inTop: true } } as never;
+    const postflop = { action: "call", label: "Call 30 BB", verb: "CALL", allIn: true, pct: 100, mix: [], role: "showdown", reasons: [], plan: [], stats: { rangeEquity: 50, handEquity: 40, eqEdge: 0, nutEdge: 0, percentile: 70, spr: 0.5 }, defense: { mdf: 0.5, percentile: 0.7, inTop: true, call: true } } as never;
     render(<DecisionVerdict street="River" engine={{ equityPct: 40, reqEquity: 33, suggestedAction: "Call", texture: "Dry", sizing: null } as never} polar={null} pot={60} toCall={30} stack={30} solver={null} postflop={postflop} endgame={endgame} />);
     expect(screen.getByText("CALL")).toBeTruthy();
     expect(screen.getAllByText(/défense minimale/i).length).toBeGreaterThan(0);

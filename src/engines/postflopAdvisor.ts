@@ -24,6 +24,8 @@ export interface PostflopInput {
   hole: string[];
   heroRange: Combo[];
   villainRange: Combo[];
+  /** Range de départ de l'adversaire (préflop de la ligne, sans les filtres de la ligne) : défense face à un tapis (D48). */
+  villainStart?: Combo[];
   /** Ranges des AUTRES adversaires encore dans le coup (pots à 3 ou plus). */
   otherRanges?: Combo[][];
   heroInPosition: boolean;
@@ -130,12 +132,12 @@ export function advisePostflop(inp: PostflopInput): PostflopAdvice {
     reasons.push(`Ton équité ${nOpp > 1 ? `contre les ${nOpp} adversaires` : "contre sa range"} : ${stats.handEquity} % ; il te faut ${reqPct} % pour payer.`);
     // face à un tapis en tête-à-tête (payer clôt les enchères) : défense minimale, quelle que soit la range prêtée (D46)
     if (isTerminalCall({ toCallBB, heroStackBB, canRaise: inp.canRaise, opponents: inp.opponents })) {
-      const defense = allInDefense(hole, inp.heroRange, board, potBB, toCallBB);
+      const defense = allInDefense(hole, inp.heroRange, board, potBB, toCallBB, inp.villainStart);
       // la défense minimale d'abord ; l'équité contre la range prêtée n'est qu'une information (elle n'est pas suivie ici)
       reasons.length = 0;
       reasons.push(defenseText(defense));
       reasons.push(`Pour information : ton équité contre la range qu'on lui prête est de ${String(stats.handEquity).replace(".", ",")} % (il en faudrait ${String(reqPct).replace(".", ",")} %), mais ce calcul n'est pas utilisé face à un tapis : la range prêtée peut être exploitée.`);
-      if (defense.inTop) {
+      if (defense.call) {
         plan.push("C'est la dernière décision.");
         return { action: "call", verb: "CALL", label: callLabel, sizeBB: toCallBB, allIn: toCallBB >= heroStackBB - 1e-6, pct: 100, mix: [{ label: "Call", pct: 100 }], role, reasons, plan, stats: { ...stats, required: reqPct }, defense };
       }

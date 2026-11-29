@@ -150,7 +150,7 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
     // garde-fou « défense minimale » (D46) : face à un tapis en tête-à-tête, une main du haut de ta range ne se couche pas,
     // même si le solveur le fait avec les ranges qu'il prête à l'adversaire (faille mesurée par le banc B3)
     const defense = postflop?.defense;
-    const guardCall = defense?.inTop && main.kind === "fold" && !(r.players && r.players > 2) ? r.actions.find(a => a.kind === "call") : undefined;
+    const guardCall = defense?.call && main.kind === "fold" && !(r.players && r.players > 2) ? r.actions.find(a => a.kind === "call") : undefined;
     if (guardCall && defense) {
       main = guardCall;
       source = "Solveur de fin de main · garde-fou";
