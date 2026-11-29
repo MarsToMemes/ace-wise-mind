@@ -102,8 +102,10 @@ export function adviceFor(v: View, pageLike = true) {
   return adv;
 }
 
-function advisor(v: View): Choice {
-  const adv = adviceFor(v);
+function advisor(v: View): Choice { return choiceFromAdvice(v, adviceFor(v)); }
+
+/** Conseil du conseiller maison → action jouée (partagé avec le joueur construit sur la page, joueurPage.ts). */
+export function choiceFromAdvice(v: View, adv: { action: string; sizeBB?: number | null; allIn?: boolean }): Choice {
   const a = adv.action as string, size = adv.sizeBB ?? 0;
   if (a === "fold") return v.legal.check ? { kind: "check", how: "fold→check" } : { kind: "fold", how: "" };
   if (a === "check") return v.legal.check ? { kind: "check", how: "" } : { kind: "call", how: "check→call" };

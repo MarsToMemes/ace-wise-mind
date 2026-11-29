@@ -50,12 +50,16 @@ export async function runB4(o: { seed: number; deals: number; old: string; match
   const tmp = mkdtempSync(join(tmpdir(), "banc-b4-"));
   const old = worktree(o.old);
   try {
-    const cur = join(tmp, "actuelle.cjs"), prev = join(tmp, "ancienne.cjs"), worker = join(tmp, "ouvrier.cjs");
-    await bundle(join(root, "tests-solveur/b4/joueur.ts"), join(root, "src"), cur);
+    // version actuelle : le joueur construit sur les fonctions de la page (D47) ; « sans vraie range » : le même, avec la
+    // range des règles de ligne (la page d'avant D47) — paquet à part, chaque paquet garde ses réglages
+    const cur = join(tmp, "actuelle.cjs"), sans = join(tmp, "sans-vraie-range.cjs"), prev = join(tmp, "ancienne.cjs"), worker = join(tmp, "ouvrier.cjs");
+    await bundle(join(root, "tests-solveur/b4/joueurPage.ts"), join(root, "src"), cur);
+    await bundle(join(root, "tests-solveur/b4/joueurPage.ts"), join(root, "src"), sans);
     await bundle(join(root, "tests-solveur/b4/joueur.ts"), join(old, "src"), prev);
     await bundle(join(root, "tests-solveur/b4/ouvrier.ts"), join(root, "src"), worker);
-    const versions = {
+    const versions: Record<string, { bundle: string; cash100: string; opts?: object }> = {
       actuelle: { bundle: cur, cash100: join(root, "public/solver/cash100.json") },
+      "sans vraie range": { bundle: sans, cash100: join(root, "public/solver/cash100.json"), opts: { selfRange: false } },
       [`ancienne (${o.old})`]: { bundle: prev, cash100: existsSync(join(old, "public/solver/cash100.json")) ? join(old, "public/solver/cash100.json") : join(root, "public/solver/cash100.json") },
     };
     const W = Math.max(1, cpus().length - 1);

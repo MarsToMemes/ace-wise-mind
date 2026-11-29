@@ -1,8 +1,9 @@
-// B3 — Fil de calcul : l'exploiteur joue des donnes en duplicate contre une cible (le site ou un profil simple).
+// B3 — Fil de calcul : l'exploiteur joue des donnes en duplicate contre une cible (le site — construit sur les fonctions
+// de la page, b4/joueurPage.ts — ou un profil simple).
 import { parentPort, workerData } from "node:worker_threads";
 import { readFileSync } from "node:fs";
 import { deal, duplicate, BASELINES, initRanges, type Player } from "../b4/match";
-import { init, decide, ranges, type View } from "../b4/joueur";
+import { init, decide, myRange, type View } from "../b4/joueurPage";
 import { makeLBR, newStats, type Policy } from "./lbr";
 import { sitePolicy, simplePolicy, pstats, keyOfChoice, type Hole } from "./politique";
 import { analyseDeals } from "./analyse";
@@ -24,7 +25,7 @@ function riverCheck(n: { same: number; diff: number; nodes: number; fails: strin
     name: "site (contrôlé)",
     decide: (v: View) => {
       if (v.street === "River") {
-        const inR = ranges(v)[v.me].filter(c => c.w > 0).map(c => c.cards as Hole).filter(h => !h.some(x => v.board.includes(x)));
+        const inR = myRange(v).filter(c => c.w > 0).map(c => c.cards as Hole);
         const pick = [...inR.filter((_, i) => i % Math.max(1, Math.floor(inR.length / 8)) === 0).slice(0, 8), v.hole];
         const fast = sitePolicy(v, pick);
         n.nodes++;

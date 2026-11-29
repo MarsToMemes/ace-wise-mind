@@ -158,7 +158,7 @@ export async function selfRangeOnPage(start: Combo[], nodes: PastNode[], opts: S
   for (;;) {
     const s = it.next();
     if (s.done) { if (s.value) opts.onProgress?.(1); return s.value; }
-    opts.onProgress?.(s.value);
+    opts.onProgress?.(s.value as number);
     await new Promise<void>(r => setTimeout(r, 0));
   }
 }

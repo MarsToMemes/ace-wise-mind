@@ -6,12 +6,13 @@
 //     de la main du site contre la main que l'exploiteur avait vraiment, et ce que payer aurait rapporté de plus que se
 //     coucher. Face à un tapis (plus aucune décision ensuite), c'est exact ; en moyenne sur beaucoup de mains, c'est la
 //     perte réelle de chaque choix contre la façon de jouer de l'exploiteur ;
-//  3) ce que le conseiller croyait : son équité contre la range qu'il prête à l'exploiteur, et la même avec la range
-//     resserrée par la taille de la mise, comme le fait la page (filterByBet).
+//  3) ce que le conseiller croyait : son équité contre la range qu'il prête à l'exploiteur (modèle du banc, sans
+//     resserrement), et celle du conseil de la page (range resserrée par la taille de la mise, ta vraie range — D47).
 import { rank7, categoryOf } from "@/engines/handEval7";
 import { deal, playGame, type Player } from "../b4/match";
-import { decide, adviceFor, ranges, type View, type Choice } from "../b4/joueur";
-import { handPercentile, removeDead } from "@/engines/postflopRanges";
+import { adviceFor } from "../b4/joueur";
+import { decide, adviceAt, myRange, type View, type Choice } from "../b4/joueurPage";
+import { handPercentile } from "@/engines/postflopRanges";
 import { minimumDefense } from "@/engines/allInDefense";
 import { makeLBR, newStats, sharesVs } from "./lbr";
 import { sitePolicy, type Hole } from "./politique";
@@ -58,10 +59,10 @@ export function analyseDeals(seed: number, ks: number[]) {
           const c = decide(v);
           if (lastLbr && v.toCall > 0 && lastLbr.street === v.street) {
             const part = sharesVs(v.hole, v.board, [lbrHole])[0];
-            const adv = v.street === "River" ? null : adviceFor(v, false), advP = v.street === "River" ? null : adviceFor(v, true);
+            const adv = v.street === "River" ? null : adviceFor(v, false), advP = v.street === "River" ? null : adviceAt(v);
             if (lastLbr.allIn && v.street !== "River") {
-              // la range que le site s'attribue (règles de ligne) contre sa vraie range (rejouée par l'exploiteur)
-              const [r0, r1] = ranges(v), model = removeDead(v.me === 0 ? r0 : r1, v.board);
+              // la range que le site s'attribue (sa vraie range, D47) contre celle que suit l'exploiteur
+              const model = myRange(v);
               const vraie = lbr.peek().filter(x => !x.h.some(c => v.board.includes(c)));
               const mdf = minimumDefense(v.pot, v.toCall);
               let top = 0, tot = 0, cs = 0;
