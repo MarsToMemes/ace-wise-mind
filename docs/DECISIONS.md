@@ -1046,3 +1046,58 @@ tapis qui a de l'équité quand il est payé reste rentable contre elle. B4 : ac
 de différence démontrée), contre « toujours call » +289,9 ± 34,5, « serré » +60,0 ± 29,8 (gagne ; +25,5 ± 33,1 avant),
 « agressif » +571,7 ± 66,5. B2 12 / 12, B1 5 / 5, A1 28 / 28, A2 sans écart, A3 12 / 12, A4 16 / 16 et 8 / 8, B5 sans
 écart de compte. River lue en un seul calcul, garde-fou compris : 72 mains sur 72 identiques à `decide`.
+
+## D47 — Ta vraie range : tes décisions passées rejouées (faille du banc B3, suite) · retenu · 2026-11-29
+
+**Constat (analyse de B3 après D46).** Face aux tapis du flop et de la turn, la défense minimale prévoyait de payer
+5,5 % (flop) et 8,9 % (turn) de ta range, mais seulement 1,7 % et 5,0 % de ta vraie range étaient payés. Cause : la range
+que le site te prêtait venait des règles de ligne (check, mise, call) ; elle gardait des mains fortes que ta stratégie
+aurait misées, donc absentes de ta vraie range, et le « haut de ta range » était calculé sur des mains que tu n'avais pas.
+
+**Choix.** Ta range est recalculée comme le ferait un adversaire qui connaît ta stratégie : ta range de départ (celle de
+la ligne préflop, au moment de ta première décision du flop), puis chacune de tes décisions passées de la main rejouée
+pour chaque main avec le conseil de la page à ce moment-là ; on garde les mains dont l'action principale conseillée a le
+même type que la tienne (check, mise, call, relance, fold). Décision passée prise avec le solveur de fin de main : sa
+stratégie gardée en mémoire est rejouée, garde-fou D46 compris. Cette range remplace celle des règles de ligne pour le
+conseil, la défense minimale et le solveur (ta range du début de la street). Calcul par morceaux dans le navigateur
+(médiane 1,4 s, au plus 4,3 s mesurés), la page reste réactive ; la note « ta range : … » dit combien de décisions ont été
+rejouées et prévient si tu as joué autrement que le conseil (ta main sort alors de la range : range approchée).
+Fichiers : `engines/selfRange.ts` (filtre), `lib/selfRangePage.ts` (rejeu sur la page, cœur commun page et banc),
+`lib/postflopContext.ts` (conseil et entrée du solveur sortis de la page, sans changement de calcul),
+`hooks/use-self-range.ts`.
+
+**Correction trouvée en route (3d).** La range de départ était prise sur le board en cours : à la river, ta décision du
+flop était rejouée sans les mains contenant la turn ou la river, donc avec une autre range que sur le moment (7 situations
+sur 17 différentes au contrôle du banc). Elle est maintenant celle de ta première décision du flop (`selfStart`).
+
+**Limites.** Hypothèse : tu joues comme le site te le conseille. Le montant n'est pas comparé (tes montants tapés ne
+tombent presque jamais sur les tailles du solveur) : quand le solveur propose plusieurs tailles, ta range garde aussi les
+mains qui auraient misé une autre taille (1 situation sur 20 au contrôle, 4 mains de trop). À la turn, le banc joue le
+conseiller maison là où la page lance le solveur (même écart qu'avant). Le solveur multiway et le joueur du banc B5
+reçoivent encore l'ancienne range.
+
+**Écartés.** Resserrer les règles de ligne à la main (coefficients, nouveau point faible). Rejouer avec le solveur à
+chaque décision passée (30 s par décision). Comparer aussi le montant (ta range se viderait au moindre montant différent).
+
+**Banc.** Le joueur « site » de B3 et B4 est maintenant construit sur les fonctions de la page (`tests-solveur/b4/joueurPage.ts`) :
+chaque situation est saisie comme sur la table, puis siteView, postflopContext, ta vraie range, solveur à la river et
+garde-fou. Contrôles (`controlePage.ts`, `controleVraieRange.ts`) : pot, à payer, tapis effectif, mise en cours et
+relance minimale de la page = l'arbitre (378 / 378) ; vraie range de la page = range suivie par l'exploiteur (19 / 20, la
+dernière plus large seulement de mains qui auraient misé une autre taille) ; river lue en un seul calcul = solveEndgame
+(7 / 7) ; vraie range calculée pas à pas = rejouée d'un coup (17 / 17) ; le site contre lui-même = 0.
+
+**Mesures** (graine 20261125, mêmes donnes ; rapport 2026-11-29-1018 ; bb/100, intervalle à 95 %, corrigé de la chance).
+Exploiteur contre le site : après D46 **+467 ± 117**, après D47 **+424 ± 118** (−43 ; les intervalles se recouvrent :
+baisse non démontrée). L'exploiteur fait moins souvent tapis (189 fois contre 400) ; le site paie 14 % de ces tapis
+(4 % avant) et se couche 86 % du temps (96 %). Analyse (rapport 2026-11-29-1315-analyse-b3) : face aux tapis, défense
+prévue / défense réelle au flop 7 % / 6 % (5,5 % / 1,7 % avant D47), à la turn 15 % / 13 % (8,9 % / 5,0 %) — l'écart
+visé est presque refermé.
+
+**Nouvelle faille révélée.** La défense minimale (D46) paie exactement le haut de ta range, et seulement lui. Avec ta vraie
+range, plus étroite et plus forte, ce haut ne contient plus toutes tes mains fortes : face aux tapis du flop et de la
+turn, le site s'est couché avec 11 brelans, 2 quintes et 1 couleur (part de pot réelle ≈ 97 %), perte ≈ 184 bb/100 sur
+le total de l'exploiteur. Non corrigé ici (à décider : la défense minimale est un minimum, payer aussi au-delà quand la
+main est très forte). Vraie main du site hors de la range suivie : 0 sur 1 901. B4 : la page avec ta vraie range contre la même sans
+(range des règles de ligne), 1 000 donnes : −22,7 ± 48,2 (pas de différence démontrée). B1 5 / 5, A1 28 / 28, A2 sans
+écart (2 000 mains), A3 12 / 12, A4 16 / 16 et 8 / 8, contrôles de l'exploiteur 24 / 24 et 32 / 32, river lue en un seul
+calcul 90 / 90.
