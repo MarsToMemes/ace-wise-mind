@@ -1197,6 +1197,13 @@ trop gros (c'est l'intention du joueur : il est à tapis).
 44,7 % sans rake (même avec 100 enregistré) ; montants reçus par l'Alpha Engine ; UTG 80 / MP 150 / BTN 30 : libellés
 80 / 80 / 30 et pot 191,5. Avant : 4 échecs sur 4 ; après : 4 / 4 ; suite complète 669 / 669.
 
+**Corrigé à la validation dans la page (commit suivant).** (1) La part rendue d'une mise était calculée sur la main
+rejouée par `liveHand`, qui couche d'office les joueurs sans action saisie : pendant la saisie (UTG ouvre à 2,5, rien
+d'autre, cartes pas encore choisies), la table affichait « Relancer 1 » et un pot de 2,5. Elle est maintenant calculée
+sur les seules actions saisies (moteur de règles, enchères ouvertes tant que quelqu'un doit parler). (2) La dictée prenait
+encore le même tapis pour tous (« MP tapis » compté 100 au lieu de 150) : elle reçoit le tapis de chaque siège. Tests
+ajoutés au même fichier (avant : 1 échec chacun ; après : 6 / 6 ; suite complète 675 / 675).
+
 ## D51 — Une seule fiche de la situation pour tous les panneaux (audit, bug 3) · retenu · 2026-11-29
 
 **Constat (audit).** AA sur K♦7♣2♠, BB contre UTG qui mise 3,5 : la décision synthétique proposait « Check-raise à

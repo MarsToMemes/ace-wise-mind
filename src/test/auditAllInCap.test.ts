@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { siteView, tableLabels } from "@/lib/siteView";
 import { guardAction } from "@/lib/actionGuard";
 import { potOdds } from "@/lib/pokerEngine";
+import { interpretVoice } from "@/lib/voiceInput";
 import type { PlayerAction } from "@/components/ActionMenu";
 import type { LiveHand } from "@/lib/liveHand";
 
@@ -46,6 +47,14 @@ describe("tapis plafonné au tapis réel du joueur (audit, bug 2)", () => {
     expect({ pot: v.dynamicPot, bet: v.userToCall }).toEqual({ pot: 34, bet: 27.5 });
   });
 
+  it("main en cours de saisie (UTG ouvre à 2,5, rien d'autre saisi, cartes pas encore choisies) : libellé 2,5 et pot 4, rien n'est rendu", () => {
+    const l = { ...live([A(3, "Raise", 2.5)], Array(6).fill(100), 4), hole: [] };
+    const v = view(l);
+    expect(tableLabels(l.actions, v)[3]?.amountBB).toBe(2.5);
+    expect(v.tablePot).toBe(4);
+    expect(v.currentBet).toBe(2.5);
+  });
+
   // UTG 80, MP 150, BTN 30 tous à tapis (CO, SB, BB couchés) : MP ne peut être payé que jusqu'à 80, le reste lui revient
   const S2 = [30, 100, 100, 80, 150, 100];
   const shoves = (amt: number[]) => [A(3, "Raise", amt[0]), A(4, "Raise", amt[1]), A(5, "Fold"), A(0, "Raise", amt[2]), A(1, "Fold"), A(2, "Fold")];
@@ -58,5 +67,17 @@ describe("tapis plafonné au tapis réel du joueur (audit, bug 2)", () => {
       expect([lab[3]?.amountBB, lab[4]?.amountBB, lab[0]?.amountBB]).toEqual([80, 80, 30]);
       expect(v.tablePot).toBe(191.5);
     }
+  });
+
+  it("dictée « UTG tapis, MP tapis, CO fold, bouton tapis… » : chaque tapis est celui du siège (80, 150, 30), libellés 80 / 80 / 30, pot 191,5", () => {
+    const r = interpretVoice({ size: 6, dealerIdx: 0, userIdx: 5, actions: [], board: [], hole: [], folded: Array(6).fill(false),
+      stack: 100, stacks: S2, blinds: true, startPot: 0 }, "UTG tapis, MP tapis, moi fold, bouton tapis, small fold, big fold");
+    const tapis = r.actions.filter(a => a.type !== "Fold");
+    expect(tapis.map(a => [a.seatIdx, a.amountBB])).toEqual([[3, 80], [4, 150], [0, 30]]);
+    const acts = enter(S2, 5, r.actions);
+    const v = view(live(acts, S2, 5));
+    const lab = tableLabels(acts, v);
+    expect([lab[3]?.amountBB, lab[4]?.amountBB, lab[0]?.amountBB]).toEqual([80, 80, 30]);
+    expect(v.tablePot).toBe(191.5);
   });
 });

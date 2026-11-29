@@ -91,24 +91,31 @@ export function siteView(i: SiteViewInput): SiteView {
     ? heroStakes({ ...live, stacks: tracked ? seatStacks : Array(tableSize).fill(stack) }) : null;
   // pot de la table : celui du moteur de règles quand toute la main est saisie (un call à tapis ne met que ce que le
   // joueur a, même si la saisie a enregistré la mise entière) ; sinon le pot tapé à la main + les actions saisies
-  // audit, bug 2 : main saisie dès le préflop → pot, à payer et mises de la street viennent du moteur (plafonnés au tapis de
-  // chaque joueur, sans la part d'une mise que personne ne peut payer), jamais des montants saisis bruts
-  const fromRules = potFromActions && !!stakes;
-  const tablePot = fromRules ? stakes!.contestedPot : potState.pot;
-  // la part d'un adversaire que tu ne peux pas couvrir lui revient : elle n'est pas dans le pot que tu joues
-  const dynamicPot = fromRules ? stakes!.pot : stakes ? Math.round((tablePot - Math.max(0, stakes.fullPot - stakes.pot)) * 100) / 100 : potState.pot;
-  const userToCall = userIdx >= 0 ? (fromRules ? stakes!.toCall : stakes ? Math.min(potState.toCall(userIdx), stakes.remaining) : potState.toCall(userIdx)) : callTyped;
-  const seatStreet = fromRules ? stakes!.seatStreet : null;
-  const currentBet = seatStreet ? Math.max(0, ...seatStreet) : rawBet;
-  const effLeft = stakes ? stakes.effective : effStack;
-  // Une vraie mise / relance à payer (et pas seulement la grosse blinde)
-  const blindLevel = street === "Preflop" && potFromActions && dealerIdx >= 0 ? 1 : 0;
-  const facingBet = userIdx >= 0 ? userToCall > 0 && currentBet > blindLevel : userToCall > 0;
   // moteur de règles sur les seules actions saisies (sans coucher d'office ceux qui n'ont pas encore parlé)
   const rules = dealerIdx >= 0 && potFromActions ? buildHandState({
     tableSize: tableSize as TableSize, dealerIdx, heroIdx: userIdx, stacksBB: tracked ? seatStacks : Array(tableSize).fill(stack),
     hole: live.hole, board: live.board, actions,
   }).state : null;
+  // audit, bug 2 : main saisie dès le préflop → pot, à payer et mises de la street viennent du moteur (plafonnés au tapis de
+  // chaque joueur), jamais des montants saisis bruts. La part d'une mise que personne ne peut payer revient à son auteur :
+  // comptée seulement quand plus personne ne peut la payer, d'après les actions saisies (une main en cours de saisie ne
+  // couche personne d'office).
+  const fromRules = !!rules && !!stakes;
+  const refund = rules?.pots.find(p => p.kind === "refund");
+  const back = (i: number) => (refund && refund.eligible[0] === i ? refund.amount : 0);
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const seatStreet = fromRules ? rules!.seats.map(x => r2(Math.max(0, x.streetBB - back(x.idx)))) : null;
+  const tablePot = fromRules ? r2(rules!.seats.reduce((t, x) => t + x.investedBB, 0) - (refund?.amount ?? 0)) : potState.pot;
+  // la part d'un adversaire que tu ne peux pas couvrir lui revient : elle n'est pas dans le pot que tu joues
+  const heroMax = fromRules && userIdx >= 0 ? rules!.seats[userIdx].investedBB + rules!.seats[userIdx].remainingBB : Infinity;
+  const dynamicPot = fromRules ? r2(rules!.seats.reduce((t, x) => t + Math.min(x.investedBB - back(x.idx), heroMax), 0))
+    : stakes ? Math.round((tablePot - Math.max(0, stakes.fullPot - stakes.pot)) * 100) / 100 : potState.pot;
+  const userToCall = userIdx >= 0 ? (fromRules ? stakes!.toCall : stakes ? Math.min(potState.toCall(userIdx), stakes.remaining) : potState.toCall(userIdx)) : callTyped;
+  const currentBet = seatStreet ? Math.max(0, ...seatStreet) : rawBet;
+  const effLeft = stakes ? stakes.effective : effStack;
+  // Une vraie mise / relance à payer (et pas seulement la grosse blinde)
+  const blindLevel = street === "Preflop" && potFromActions && dealerIdx >= 0 ? 1 : 0;
+  const facingBet = userIdx >= 0 ? userToCall > 0 && currentBet > blindLevel : userToCall > 0;
   const minRaiseTo = rules ? Math.round((rules.currentBet > 0 ? rules.currentBet + rules.lastRaiseBB : rules.blinds.bb) * 100) / 100 : null;
   let done: string | null = null;
   if (rules && userIdx >= 0) {

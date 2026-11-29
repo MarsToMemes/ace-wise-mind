@@ -25,6 +25,8 @@ export interface VoiceTable {
   folded: boolean[];
   /** Tapis de départ de chaque joueur (en bb). */
   stack: number;
+  /** Tapis de départ siège par siège, quand la table les suit (cash) : prioritaire sur `stack` (audit, bug 2). */
+  stacks?: number[];
   /** Blindes postées au préflop (main saisie dès le préflop). */
   blinds: boolean;
   /** Argent déjà au milieu avant la première action (main saisie à partir du flop). */
@@ -333,7 +335,7 @@ function build(t: VoiceTable): State {
   const ring = (from: number) => Array.from({ length: n }, (_, k) => (from + k) % n);
   const s: State = {
     street: t.actions[0]?.street ?? (t.board.length >= 3 ? STREETS[t.board.length - 2] : "Preflop"),
-    seats: Array.from({ length: n }, (_, i) => ({ contrib: 0, stack: t.stack, folded: !!t.folded[i], acted: false, allin: false })),
+    seats: Array.from({ length: n }, (_, i) => ({ contrib: 0, stack: t.stacks?.[i] ?? t.stack, folded: !!t.folded[i], acted: false, allin: false })),
     bet: 0, pot: t.startPot, last: null, pre: ring((bb + 1) % n), post: ring((t.dealerIdx + 1) % n),
   };
   if (s.street === "Preflop" && t.blinds) {

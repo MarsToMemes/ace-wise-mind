@@ -728,7 +728,7 @@ const Index = () => {
   type VoiceSnap = { actionHistory: PlayerAction[]; folded: boolean[]; hole: string[]; flop: string[]; turn: string | null; river: string | null; pickMode: PickMode };
   const [voiceUndo, setVoiceUndo] = useState<VoiceSnap[]>([]);
   const voiceTable: VoiceTable = {
-    size: tableSize, dealerIdx, userIdx, actions: actionHistory, board, hole, folded, stack,
+    size: tableSize, dealerIdx, userIdx, actions: actionHistory, board, hole, folded, stack, stacks: tracked ? seatStacks : undefined,
     blinds: potFromActions && dealerIdx >= 0, startPot: potOpts.startPot ?? 0,
   };
   const applyVoice = (r: VoiceResult) => {
