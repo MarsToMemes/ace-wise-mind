@@ -87,6 +87,8 @@ import { FooterDisclaimer } from "@/components/FooterDisclaimer";
 import { trackPot } from "@/lib/potTracker";
 import { siteView } from "@/lib/siteView";
 import { postflopContext } from "@/lib/postflopContext";
+import { pastHeroNodes, type PageFixed } from "@/lib/selfRangePage";
+import { useSelfRange } from "@/hooks/use-self-range";
 import { VoiceInput } from "@/components/VoiceInput";
 import type { VoiceResult, VoiceTable } from "@/lib/voiceInput";
 
@@ -397,13 +399,34 @@ const Index = () => {
   }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents]);
 
   // === Conseiller de mises après le flop + entrée du solveur de fin de main (décision synthétique) ===
-  const postflopCtx = useMemo(() => postflopContext({
-    currentStreet, hole, board,
+  // ce qui ne dépend pas du moment de la main (réutilisé pour rejouer tes décisions passées, D47)
+  const pfFixed = useMemo<PageFixed>(() => ({
     positions: Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? labelToPosition(seatLabel(i, dealerIdx, tableSize)) : "")),
-    tableSize, userIdx, position, exploit, exploitMode: !!exploitSettings.mode, actionHistory, folded, dynamicPot, userToCall,
-    effStack, effLeft, stakes, currentBet, minRaiseTo, potState, potOpts, analyzerMode, liveHand,
-  }), [currentStreet, hole, board, dealerIdx, tableSize, userIdx, position, exploit, actionHistory, folded, dynamicPot, userToCall, effStack, effLeft, stakes, opponents, exploitSettings.mode, potState, potOpts, analyzerMode, liveHand, currentBet, minRaiseTo]);
-  const postflopAdvice = postflopCtx?.advice ?? null;
+    tableSize, userIdx, position, exploit, exploitMode: !!exploitSettings.mode, folded, analyzerMode,
+  }), [tableSize, dealerIdx, userIdx, position, exploit, exploitSettings.mode, folded, analyzerMode]);
+  const pfInput = useMemo(() => ({
+    ...pfFixed, currentStreet, hole, board, actionHistory, dynamicPot, userToCall, effStack, effLeft, stakes, currentBet, minRaiseTo, potState, potOpts, liveHand,
+  }), [pfFixed, currentStreet, hole, board, actionHistory, dynamicPot, userToCall, effStack, effLeft, stakes, currentBet, minRaiseTo, potState, potOpts, liveHand]);
+  const postflopCtx = useMemo(() => postflopContext(pfInput), [pfInput]);
+  // ta vraie range : tes décisions passées de la main rejouées avec le conseil (D47, étape 3b), calculée sans figer la page
+  const pastNodes = useMemo(
+    () => (postflopCtx && hole.length === 2 ? pastHeroNodes(liveHand, pfFixed, { tracked, stack, potTyped: pot, callTyped: call }) : null),
+    [postflopCtx, hole, liveHand, pfFixed, tracked, stack, pot, call],
+  );
+  const selfKey = useMemo(() => (postflopCtx && pastNodes?.length
+    ? JSON.stringify([hole, board, actionHistory.map(a => [a.seatIdx, a.street, a.type, a.amountBB]), postflopCtx.heroStart.length, postflopCtx.heroStart[0]?.cards, pfFixed.exploitMode, pfFixed.analyzerMode])
+    : ""), [postflopCtx, pastNodes, hole, board, actionHistory, pfFixed]);
+  const selfRange = useSelfRange(postflopCtx?.heroStart ?? null, pastNodes, selfKey);
+  const postflopSelf = useMemo(
+    () => (selfRange.status === "done" && selfRange.result ? postflopContext({ ...pfInput, heroRangeOverride: selfRange.result.range, skipEndgame: true }) : null),
+    [selfRange, pfInput],
+  );
+  const postflopAdvice = postflopSelf?.advice ?? postflopCtx?.advice ?? null;
+  const selfRangeNote = selfRange.status === "running"
+    ? `ta range est en calcul (${Math.round(selfRange.progress * 100)} %)`
+    : selfRange.status === "done" && selfRange.result
+      ? `ta range : ${selfRange.result.nodes} décision${selfRange.result.nodes > 1 ? "s" : ""} passée${selfRange.result.nodes > 1 ? "s" : ""} rejouée${selfRange.result.nodes > 1 ? "s" : ""} (${selfRange.result.range.length} mains)${selfRange.result.heroInRange ? "" : " · tu as joué autrement que le conseil : range approchée"}`
+      : null;
   const endgameKey = useMemo(() => {
     const e = postflopCtx?.endgame;
     if (!e) return "";
@@ -847,7 +870,7 @@ const Index = () => {
       solverNote={cashCover.note}
       rake={analyzerMode === "cash" ? CASH_RAKE : null}
       emptyNode={currentStreet === "Preflop" ? emptyNode : null}
-      rangeSource={postflopCtx?.rangeSource ?? null}
+      rangeSource={postflopCtx ? [postflopCtx.rangeSource, selfRangeNote].filter(Boolean).join(" · ") : null}
       exploit={{
         mode: exploitSettings.mode,
         items: exploit.items,

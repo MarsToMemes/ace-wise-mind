@@ -7,7 +7,7 @@ import type { PotOptions, PotState } from "@/lib/potTracker";
 import { trackPot } from "@/lib/potTracker";
 import { advisePostflop, type PostflopAdvice } from "@/engines/postflopAdvisor";
 import { filterByLine, filterByBet, removeDead, type LineEvent, type PostStreet } from "@/engines/postflopRanges";
-import { expandRange } from "@/engines/rangeVsRange";
+import { expandRange, type Combo } from "@/engines/rangeVsRange";
 import { getRange, slotsFor, actsFirstPostflop } from "@/engines/matchupRanges";
 import { topPercentRange } from "@/engines/preflopEquity";
 import { estimate as estimateStats } from "@/engines/playerStats";
@@ -30,11 +30,17 @@ export interface PostflopContextInput {
   dynamicPot: number; userToCall: number; effStack: number; effLeft: number;
   stakes?: { canRaise?: boolean } | null; currentBet: number; minRaiseTo: number | null | undefined;
   potState: PotState; potOpts: PotOptions; analyzerMode: string; liveHand: LiveHand;
+  /** Ta vraie range (étape 3b) : remplace la range tirée des règles de ligne pour le conseil (pas encore pour le solveur). */
+  heroRangeOverride?: Combo[] | null;
+  /** Sans l'entrée du solveur de fin de main (rejouer tes décisions passées n'en a pas besoin). */
+  skipEndgame?: boolean;
 }
 
 export interface PostflopContext {
   advice: PostflopAdvice; endgame: Omit<EndgameInput, "onProgress"> | null; endgameNote: string | null;
   rangeSource: string; multiway: MultiwayJob | null;
+  /** Ta range de départ (ligne préflop), avant les filtres de ligne : le départ de ta vraie range. */
+  heroStart: Combo[];
 }
 
 export function postflopContext(inp: PostflopContextInput): PostflopContext | null {
@@ -79,6 +85,7 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     const heroSlot = heroIsPfr ? slots.pfr : slots.caller, villainSlot = heroIsPfr ? slots.caller : slots.pfr;
     const heroLineRange = fromLine(userIdx, heroSlot), villainLineRange = fromLine(vSeat, villainSlot);
     let heroRange = heroLineRange ?? combos(heroSlot, 30);
+    const heroStart = heroRange;
     const villainBase = villainLineRange ?? combos(villainSlot, 35);
     const POT_FR: Record<LinePotType, string> = { limp: "pot limpé", srp: "pot simple", "3bet": "pot 3-betté", "4bet": "pot 4-betté" };
     const rangeSource = heroLineRange && villainLineRange && lr
@@ -98,7 +105,8 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     });
     const heroLine = lineOf(userIdx, heroFirst);
     const villainLine = vSeat >= 0 ? lineOf(vSeat, !heroFirst) : [];
-    heroRange = filterByLine(heroRange, board, heroLine);
+    const heroRangeLine = filterByLine(heroRange, board, heroLine);
+    heroRange = inp.heroRangeOverride ? removeDead(inp.heroRangeOverride, board) : heroRangeLine;
     // ce qu'un adversaire a fait sur la street EN COURS : une mise resserre sa range selon sa taille, un call la resserre aussi
     const curStreet = currentStreet as PostStreet;
     const thisStreet = (range: typeof villainRange, seat: number) => {
@@ -143,7 +151,7 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     let endgame: Omit<EndgameInput, "onProgress"> | null = null;
     let endgameNote: string | null = null;
     let multiway: MultiwayJob | null = null;
-    if ((currentStreet === "Turn" || currentStreet === "River") && board.length >= (currentStreet === "Turn" ? 4 : 5)) {
+    if (!inp.skipEndgame && (currentStreet === "Turn" || currentStreet === "River") && board.length >= (currentStreet === "Turn" ? 4 : 5)) {
       const curActs = actionHistory.filter(a => a.street === currentStreet && a.type !== "Fold");
       if (exploit.realOpponents !== 1 || vSeat < 0 || curActs.some(a => a.seatIdx !== userIdx && a.seatIdx !== vSeat)) {
         endgameNote = "Solveur de fin de main : seulement en tête-à-tête (pot à 3 ou plus : conseil maison).";
@@ -169,7 +177,7 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
         const kind = { Check: "check", Bet: "bet", Raise: "raise", Call: "call", Fold: "fold" } as const;
         if (egStack > 0 && startPot > 0) endgame = {
           street: currentStreet, board: board.slice(0, currentStreet === "Turn" ? 4 : 5), startPot, stack: egStack,
-          ranges: heroFirst ? [heroRange, villainEg] : [villainEg, heroRange],
+          ranges: heroFirst ? [heroRangeLine, villainEg] : [villainEg, heroRangeLine],
           hero: heroPl, heroCards: [hole[0], hole[1]],
           path: actionHistory.filter(a => a.street === currentStreet && (a.seatIdx === userIdx || a.seatIdx === vSeat))
             .map(a => ({ player: (a.seatIdx === userIdx ? heroPl : 1 - heroPl) as 0 | 1, kind: kind[a.type], to: a.amountBB })),
@@ -177,5 +185,5 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
         };
       }
     }
-    return { advice, endgame, endgameNote, rangeSource, multiway };
+    return { advice, endgame, endgameNote, rangeSource, multiway, heroStart };
 }

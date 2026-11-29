@@ -22,11 +22,21 @@ export class SelfRangeTracker<V> {
   }
   get range(): Combo[] { return this.r; }
 
+  /** Mains encore possibles à ce moment-là (cartes du board retirées), dans l'ordre où `addKeys` attend leurs choix. */
+  alive(view: V): Combo[] {
+    const dead = new Set(this.boardOf(view));
+    return this.r.filter(c => !dead.has(c.cards[0]) && !dead.has(c.cards[1]));
+  }
+
   /** Ajoute une de tes décisions (sa vue, la clé de l'action jouée) et rend ta range après elle. */
   add(view: V, key: string): Combo[] {
-    const dead = new Set(this.boardOf(view));
-    const alive = this.r.filter(c => !dead.has(c.cards[0]) && !dead.has(c.cards[1]));
-    const keys = this.policy(view, alive.map(c => [c.cards[0], c.cards[1]] as [string, string]));
+    const alive = this.alive(view);
+    return this.addKeys(view, key, this.policy(view, alive.map(c => [c.cards[0], c.cards[1]] as [string, string])));
+  }
+
+  /** Même chose avec les choix de ta stratégie déjà calculés pour `alive(view)` (calcul fait par morceaux ailleurs). */
+  addKeys(view: V, key: string, keys: string[]): Combo[] {
+    const alive = this.alive(view);
     this.calls += alive.length;
     const kept = alive.filter((_, i) => keys[i] === key);
     if (kept.length) this.r = kept;
