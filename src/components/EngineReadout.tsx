@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TrendingUp, TrendingDown, Minus, Target, Layers, Flame, Percent } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import type { SpotSummary } from "@/lib/spotSummary";
 import type { SizingOutput, HandClassification } from "@/lib/pokerEngine";
 import type { RangeReadout } from "@/lib/rangeInference";
 
@@ -30,7 +31,13 @@ const textureStyles: Record<string, string> = {
   Wet: "bg-destructive/15 text-destructive",
 };
 
-export const EngineReadout = ({ result }: { result: EngineResult | null }) => {
+const pctFr = (x: number) => `${x.toFixed(1).replace(".", ",")} %`;
+
+/**
+ * `spot` (lib/spotSummary.ts) : l'équité et le seuil affichés sont ceux de la décision synthétique, avec la convention de
+ * rake écrite (audit, bug 3) ; sans lui, l'estimation du moteur de base (règle de 4 et 2, cote sans rake).
+ */
+export const EngineReadout = ({ result, spot }: { result: EngineResult | null; spot?: SpotSummary | null }) => {
   const { t } = useI18n();
   if (!result) return (
     <Card className="glass-panel p-6 text-center text-muted-foreground">
@@ -94,7 +101,23 @@ export const EngineReadout = ({ result }: { result: EngineResult | null }) => {
           <p className="font-semibold">{result.villainRA}</p>
         </Card>
 
-        {result.equityPct > 0 && (
+        {spot && spot.equityPct != null ? (
+          <Card className="glass-panel p-4 col-span-2" data-testid="readout-spot">
+            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground mb-1">
+              <Percent className="w-3.5 h-3.5" /> Équité de ta main · seuil pour payer
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <p className="font-semibold text-lg text-primary">{pctFr(spot.equityPct)}</p>
+              {spot.requiredPct != null && (
+                <p className="text-xs text-muted-foreground text-right">
+                  il en faut {pctFr(spot.requiredPct)}{spot.rakeLabel ? ` (rake ${spot.rakeLabel} compté)` : ""}
+                  {spot.rakeLabel && spot.requiredNoRakePct != null ? ` · ${pctFr(spot.requiredNoRakePct)} sans rake` : ""}
+                </p>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">Mêmes chiffres que la décision synthétique ({spot.source}).</p>
+          </Card>
+        ) : result.equityPct > 0 && (
           <Card className="glass-panel p-4 col-span-2">
             <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground mb-1">
               <Percent className="w-3.5 h-3.5" /> {t("engine.equity")}
@@ -106,7 +129,7 @@ export const EngineReadout = ({ result }: { result: EngineResult | null }) => {
           </Card>
         )}
 
-        {result.potOdds !== null && (
+        {!(spot && spot.equityPct != null) && result.potOdds !== null && (
           <Card className="glass-panel p-4 col-span-2">
             <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground mb-1">
               <Minus className="w-3.5 h-3.5" /> {t("engine.potOdds")}

@@ -8,17 +8,29 @@ import { Sigma, TrendingUp, TrendingDown, Scale } from "lucide-react";
 import { calculateAlpha, detectExploit, ALPHA_TABLE } from "@/engines/alphaEngine";
 import { TeachAccordion } from "@/components/TeachAccordion";
 import { TEACH_ALPHA } from "@/lib/teachContent";
+import type { SpotSummary } from "@/lib/spotSummary";
 
 interface Props {
   defaultPot?: number;
   defaultBet?: number;
   /** Who currently faces the bet — drives the coaching copy. */
   perspective?: "hero-facing" | "hero-betting";
+  /**
+   * Fiche commune de la situation (lib/spotSummary.ts, audit bug 3) : face à une mise, le pot AVANT la mise et la mise
+   * elle-même (le pot de la page contient déjà la mise adverse), et le seuil de la décision synthétique (rake compté).
+   */
+  spot?: SpotSummary | null;
 }
 
-export const AlphaPanel = ({ defaultPot = 10, defaultBet = 5, perspective = "hero-facing" }: Props) => {
+const pctFr = (x: number) => `${x.toFixed(1).replace(".", ",")} %`;
+
+export const AlphaPanel = ({ defaultPot: dp = 10, defaultBet: db = 5, perspective = "hero-facing", spot }: Props) => {
+  const defaultPot = spot?.facing ? spot.potBeforeBet : dp;
+  const defaultBet = spot?.facing ? spot.bet : db;
   const [pot, setPot] = useState(defaultPot);
   const [bet, setBet] = useState(defaultBet);
+  // équité pour payer : la mise à payer sur le pot final (pot + mise + ton call), sans rake (≠ α, la fréquence de bluff)
+  const callEqPct = pot + 2 * bet > 0 ? (100 * bet) / (pot + 2 * bet) : 0;
   const [villainFold, setVillainFold] = useState(50);
 
   useEffect(() => { setPot(defaultPot); }, [defaultPot]);
@@ -99,7 +111,10 @@ export const AlphaPanel = ({ defaultPot = 10, defaultBet = 5, perspective = "her
         ) : (
           <>
             <p><span className="text-primary font-medium">You must defend:</span> {alpha.mdfPct.toFixed(0)}% of your range.</p>
-            <p><span className="text-primary font-medium">Break-even call equity:</span> {alpha.alphaPct.toFixed(1)}%. Folding more than this hands villain a free bluff.</p>
+            <p><span className="text-primary font-medium">Break-even call equity:</span> {pctFr(callEqPct)} sans rake = mise / (pot + 2 × mise). Folding more than {alpha.alphaPct.toFixed(0)}% hands villain a free bluff.</p>
+            {spot?.facing && spot.requiredPct != null && Math.abs(bet - spot.bet) < 1e-9 && Math.abs(pot - spot.potBeforeBet) < 1e-9 && (
+              <p data-testid="alpha-convention"><span className="text-primary font-medium">Décision synthétique :</span> il faut {pctFr(spot.requiredPct)}{spot.rakeLabel ? ` avec le rake compté (${spot.rakeLabel})` : ""} ; l'Alpha Engine compte sans rake ({pctFr(callEqPct)}).</p>
+            )}
           </>
         )}
       </div>

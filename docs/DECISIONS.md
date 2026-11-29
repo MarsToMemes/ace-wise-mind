@@ -1196,3 +1196,33 @@ trop gros (c'est l'intention du joueur : il est à tapis).
 **Tests.** `src/test/auditAllInCap.test.ts` : tapis d'UTG ramené à 30 et call ramené à 27,5 ; à payer 27,5, pot 34,
 44,7 % sans rake (même avec 100 enregistré) ; montants reçus par l'Alpha Engine ; UTG 80 / MP 150 / BTN 30 : libellés
 80 / 80 / 30 et pot 191,5. Avant : 4 échecs sur 4 ; après : 4 / 4 ; suite complète 669 / 669.
+
+## D51 — Une seule fiche de la situation pour tous les panneaux (audit, bug 3) · retenu · 2026-11-29
+
+**Constat (audit).** AA sur K♦7♣2♠, BB contre UTG qui mise 3,5 : la décision synthétique proposait « Check-raise à
+10,5 BB » (équité 81,9 %, il en faut 29,5 % rake compté), le Cash HUD « 3-bet » avec l'explication préflop (« open-raise
+unopened, 3-bet versus a raise »), la lecture moteur 88 % / 28,0 % (ancien calcul, sans rake) et l'Alpha Engine « mise
+39 % du pot, MDF 72 % ». Causes : le HUD appelait toujours son moteur préflop, même au flop ; la lecture moteur gardait
+son ancienne estimation ; l'Alpha Engine recevait le pot de la page, qui contient déjà la mise adverse (3,5 dans 9 au
+lieu de 3,5 dans 5,5 : 64 % du pot, MDF 61 %), et donnait α comme équité pour payer.
+
+**Choix.** La décision synthétique est calculée une fois par la page (`lib/verdict.ts`, sorti tel quel de
+`DecisionVerdict.tsx`, aucun changement de calcul) et résumée dans une fiche commune (`lib/spotSummary.ts`) : action,
+taille, source, première raison, équité de ta main, équité requise avec le rake de la décision et sans rake, pot avant
+la mise et mise. Cette fiche alimente la décision synthétique, le Cash HUD (préflop et après : son action et sa taille,
+plus jamais « 3-bet » ni d'explication préflop après le flop ; ses indicateurs préflop restent au préflop), la lecture
+moteur (même équité, même seuil), l'Alpha Engine (pot avant la mise ; équité pour payer = mise / (pot + 2 × mise), et le
+seuil de la décision avec le rake écrit à côté) et le calculateur d'EV (même équité par défaut). Chaque seuil affiché
+écrit sa convention : « 29,5 % (rake 5 %, max 3 bb compté) · 28,0 % sans rake ».
+
+**Écartés.** Faire calculer au HUD son propre conseil postflop (un troisième avis). Supprimer le HUD après le flop (il
+garde la position, la profondeur et le nombre de joueurs). Aligner tout le monde sur le seuil sans rake (le conseiller et
+le solveur comptent le rake de la table : c'est le vrai prix).
+
+**Limites.** L'Alpha Engine reste un outil de calcul libre : si tu changes son pot ou sa mise, la ligne de la décision
+synthétique disparaît (elle ne vaut que pour la situation de la table). Au préflop, l'équité affichée hors nœud vide reste
+celle du moteur de base (le solveur préflop ne donne pas d'équité).
+
+**Tests.** `src/test/auditPanels.test.tsx` : la fiche reprend l'action, la taille, l'équité et le seuil du conseiller ;
+HUD au flop sans « 3-bet » ni texte préflop ; décision, lecture moteur et Alpha Engine avec les mêmes chiffres et la
+convention de rake ; HUD préflop aligné sur le solveur. Avant : 3 échecs sur 4 ; après : 4 / 4 ; suite complète 673 / 673. Contrôle du banc après D50 (page = arbitre, 200 donnes) : 7 499 / 7 500, le seul écart (relance minimum de la river non plafonnée au tapis dans `siteView.minRaiseTo`) existait avant ces correctifs.

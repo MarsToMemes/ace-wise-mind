@@ -11,6 +11,8 @@ interface Props {
   defaultEquityPct?: number;
   defaultRiskBB?: number;
   defaultRewardBB?: number;
+  /** Seuil de la décision synthétique (rake compté) et sa convention, écrits à côté du seuil sans rake (audit, bug 3). */
+  requiredWithRake?: { pct: number; rakeLabel: string } | null;
 }
 
 /**
@@ -24,6 +26,7 @@ export const EVCalculatorPanel = ({
   defaultEquityPct = 50,
   defaultRiskBB = 5,
   defaultRewardBB = 15,
+  requiredWithRake,
 }: Props) => {
   const [equity, setEquity] = useState(defaultEquityPct);
   const [risk, setRisk] = useState(defaultRiskBB);
@@ -74,7 +77,7 @@ export const EVCalculatorPanel = ({
         <Stat label="EV du call" value={`${calc.ev >= 0 ? "+" : ""}${calc.ev.toFixed(2)} BB`}
           hint={calc.ev >= 0 ? "espérance positive" : "espérance négative"} />
         <Stat label="Équité requise (pot odds)" value={`${calc.requiredEquityPct.toFixed(1)}%`}
-          hint={`vs ${equity.toFixed(0)}% estimée`} />
+          hint={`sans rake · vs ${equity.toFixed(0)}% estimée${requiredWithRake ? ` · ${requiredWithRake.pct.toFixed(1).replace(".", ",")} % avec le rake compté par la décision (${requiredWithRake.rakeLabel})` : ""}`} />
       </div>
 
       <div className={`rounded-lg border p-4 ${tone}`}>

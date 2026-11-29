@@ -2,9 +2,15 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MapPin, Layers, Target, AlertTriangle, Sparkles, Crosshair } from "lucide-react";
 import type { CashPreflopOutput } from "@/engines/cashPreflopEngine";
+import type { SpotSummary } from "@/lib/spotSummary";
 
 interface CashHUDProps {
   preflop: CashPreflopOutput | null;
+  /**
+   * Fiche commune de la situation (lib/spotSummary.ts) : l'action recommandée, sa taille, l'équité et le seuil sont ceux de
+   * la décision synthétique (audit, bug 3). Après le flop, le HUD n'affiche plus rien de son moteur préflop.
+   */
+  spot?: SpotSummary | null;
   street: string;
   stackBB: number;
   opponents: number;
@@ -26,9 +32,14 @@ const evColor = (ev: string) =>
 const riskColor = (r: string) =>
   r === "low" ? "text-emerald-400" : r === "medium" ? "text-amber-400" : "text-destructive";
 
-export const CashHUD = ({ preflop, street, stackBB, opponents }: CashHUDProps) => {
+const pctFr = (x: number) => `${x.toFixed(1).replace(".", ",")} %`;
+
+export const CashHUD = ({ preflop, spot, street, stackBB, opponents }: CashHUDProps) => {
   if (!preflop) return null;
   const p = preflop;
+  const postflop = street !== "Preflop";
+  // sans fiche commune : comportement d'origine (préflop seulement ; après le flop, rien plutôt qu'un conseil préflop)
+  if (postflop && !spot) return null;
 
   return (
     <Card className="glass-panel p-5 space-y-4 border-primary/30">
@@ -49,30 +60,40 @@ export const CashHUD = ({ preflop, street, stackBB, opponents }: CashHUDProps) =
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Hand</p>
           <div className="flex items-center gap-2">
             <span className="display text-2xl gold-text">{p.handLabel}</span>
-            <Badge className={catColor(p.category)}>{p.category}</Badge>
+            {!postflop && <Badge className={catColor(p.category)}>{p.category}</Badge>}
           </div>
         </div>
         <div className="space-y-1">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Recommended ({street})</p>
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" />
-            <span className="display text-xl">{p.recommendedAction}</span>
+            <span className="display text-xl">{spot ? spot.verb : p.recommendedAction}</span>
           </div>
+          {spot && <p className="text-xs text-muted-foreground" title={spot.source}>{spot.sizeLine}</p>}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      {spot && spot.equityPct != null && (
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <Metric plain label="Équité de ta main" value={pctFr(spot.equityPct)} />
+          {spot.requiredPct != null && (
+            <Metric plain label="Équité requise" value={`${pctFr(spot.requiredPct)}${spot.rakeLabel ? ` (rake ${spot.rakeLabel} compté)` : ""}${spot.rakeLabel && spot.requiredNoRakePct != null ? ` · ${pctFr(spot.requiredNoRakePct)} sans rake` : ""}`} />
+          )}
+        </div>
+      )}
+
+      {!postflop && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <Metric label="EV quality" value={p.evQuality} className={evColor(p.evQuality)} />
         <Metric label="Risk" value={p.risk} className={riskColor(p.risk)} />
         <Metric label="Bluff viability" value={p.bluffViability} />
         <Metric label="Realized equity" value={p.realizedEquity} />
-      </div>
+      </div>}
 
       <p className="text-sm text-foreground/85 leading-relaxed border-l-2 border-primary/40 pl-3">
-        {p.reason}
+        {spot ? spot.reason ?? spot.source : p.reason}
       </p>
 
-      {p.warnings.length > 0 && (
+      {!postflop && p.warnings.length > 0 && (
         <div className="flex items-start gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/30">
           <AlertTriangle className="w-4 h-4 text-destructive mt-0.5 flex-shrink-0" />
           <div className="space-y-1">
@@ -84,7 +105,7 @@ export const CashHUD = ({ preflop, street, stackBB, opponents }: CashHUDProps) =
         </div>
       )}
 
-      {p.badges.length > 0 && (
+      {!postflop && !spot && p.badges.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-primary mt-0.5" />
           {p.badges.map((b, i) => (
@@ -96,9 +117,9 @@ export const CashHUD = ({ preflop, street, stackBB, opponents }: CashHUDProps) =
   );
 };
 
-const Metric = ({ label, value, className }: { label: string; value: string; className?: string }) => (
+const Metric = ({ label, value, className, plain }: { label: string; value: string; className?: string; plain?: boolean }) => (
   <div className="space-y-0.5">
     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
-    <p className={`text-sm font-semibold capitalize ${className || "text-foreground"}`}>{value}</p>
+    <p className={`text-sm font-semibold ${plain ? "" : "capitalize"} ${className || "text-foreground"}`}>{value}</p>
   </div>
 );

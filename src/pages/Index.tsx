@@ -55,7 +55,9 @@ import { expandRange } from "@/engines/rangeVsRange";
 import { getRange, slotsFor } from "@/engines/matchupRanges";
 import { topPercentRange } from "@/engines/preflopEquity";
 import { estimate as estimateStats, FAMILY_LABEL } from "@/engines/playerStats";
-import type { SolverPreflop } from "@/components/DecisionVerdict";
+import type { SolverPreflop, EndgameView } from "@/components/DecisionVerdict";
+import { verdictOf } from "@/lib/verdict";
+import { spotSummary } from "@/lib/spotSummary";
 import { SolverSpotsPanel } from "@/components/SolverSpotsPanel";
 import { SolverAdviceBox } from "@/components/SolverAdviceBox";
 import { ShowdownPanel } from "@/components/ShowdownPanel";
@@ -871,6 +873,27 @@ const Index = () => {
     }
   };
 
+  // solveur de fin de main (ou multiway) tel que la décision synthétique le lit
+  const endgameView: EndgameView = multiwayJob
+        ? {
+          status: multiway.status === "done" ? "done" : multiway.status === "running" ? "running" : "idle",
+          progress: 0, result: multiway.status === "done" ? multiway.result : null, guard: null,
+          live: multiway.status === "running" ? (multiway.progress ? { pct: multiway.progress.nashConvPct, seconds: multiway.progress.ms / 1000 } : null) : undefined,
+          note: [postflopCtx?.endgameNote, multiway.status === "rough" && multiway.result
+            ? (multiway.why === "local"
+              ? `Solveur multiway : la ligne jouée n'arrive presque jamais dans le jeu calculé, donc le solveur n'est pas fiable à ta décision (ta range y perdrait ${(multiway.result.localPct ?? 0).toFixed(1).replace(".", ",")} % du pot) : conseil maison.`
+              : `Solveur multiway : précision insuffisante dans le temps donné (${multiway.result.exploitPct.toFixed(1).replace(".", ",")} % du pot) : conseil maison.`) : null,
+          multiway.status === "error" ? "Solveur multiway : erreur de calcul, conseil maison affiché." : null].filter(Boolean).join(" ") || null,
+        }
+        : { ...endgame, note: postflopCtx?.endgameNote ?? null, guard: endgameGuard };
+  // la décision synthétique, calculée une fois, et sa fiche commune : tous les panneaux lisent les mêmes action, taille,
+  // équité et seuil (audit, bug 3, docs/DECISIONS.md D51)
+  const verdict = verdictOf({ street: currentStreet, engine, polar: polarization, pot: dynamicPot, toCall: userToCall, stack: effLeft,
+    solver: currentStreet === "Preflop" ? solverPreflop : null, postflop: postflopAdvice, endgame: endgameView,
+    solverNote: cashCover.note, emptyNode: currentStreet === "Preflop" ? emptyNode : null });
+  const spot = verdict && !view.done ? spotSummary({ street: currentStreet, verdict, postflop: postflopAdvice, engine,
+    emptyNode: currentStreet === "Preflop" ? emptyNode : null, pot: dynamicPot, toCall: userToCall, rake: analyzerMode === "cash" ? CASH_RAKE : null }) : null;
+
   // décision synthétique : affichée à côté de la table (droite sur ordinateur, sous la table sur mobile)
   const decisionBox = (
     <DecisionVerdict
@@ -883,18 +906,9 @@ const Index = () => {
       stack={effLeft}
       solver={currentStreet === "Preflop" ? solverPreflop : null}
       postflop={postflopAdvice}
-      endgame={multiwayJob
-        ? {
-          status: multiway.status === "done" ? "done" : multiway.status === "running" ? "running" : "idle",
-          progress: 0, result: multiway.status === "done" ? multiway.result : null, guard: null,
-          live: multiway.status === "running" ? (multiway.progress ? { pct: multiway.progress.nashConvPct, seconds: multiway.progress.ms / 1000 } : null) : undefined,
-          note: [postflopCtx?.endgameNote, multiway.status === "rough" && multiway.result
-            ? (multiway.why === "local"
-              ? `Solveur multiway : la ligne jouée n'arrive presque jamais dans le jeu calculé, donc le solveur n'est pas fiable à ta décision (ta range y perdrait ${(multiway.result.localPct ?? 0).toFixed(1).replace(".", ",")} % du pot) : conseil maison.`
-              : `Solveur multiway : précision insuffisante dans le temps donné (${multiway.result.exploitPct.toFixed(1).replace(".", ",")} % du pot) : conseil maison.`) : null,
-          multiway.status === "error" ? "Solveur multiway : erreur de calcul, conseil maison affiché." : null].filter(Boolean).join(" ") || null,
-        }
-        : { ...endgame, note: postflopCtx?.endgameNote ?? null, guard: endgameGuard }}
+      endgame={endgameView}
+      verdict={verdict}
+      spot={spot}
       format={solverFormat}
       solverNote={cashCover.note}
       rake={analyzerMode === "cash" ? CASH_RAKE : null}
@@ -1170,16 +1184,18 @@ const Index = () => {
                         opponents,
                         canRaise: stakes?.canRaise,
                       }) : null}
+                      spot={spot}
                       street={currentStreet}
                       stackBB={stack}
                       opponents={opponents}
                     />
-                    <EngineReadout result={engine} />
+                    <EngineReadout result={engine} spot={spot} />
 
                     <AlphaPanel
                       defaultPot={dynamicPot}
                       defaultBet={facingBet ? userToCall : Math.max(1, Math.round(dynamicPot * 0.66))}
                       perspective={facingBet ? "hero-facing" : "hero-betting"}
+                      spot={spot}
                     />
 
                     <BoardCbetPanel flop={flop} heroPosition={position} villainId={exploit.resolvedId} />
@@ -1198,7 +1214,8 @@ const Index = () => {
                     />
 
                     <EVCalculatorPanel
-                      defaultEquityPct={engine?.equityPct ?? 50}
+                      defaultEquityPct={spot?.equityPct ?? engine?.equityPct ?? 50}
+                      requiredWithRake={spot?.requiredPct != null && spot.rakeLabel ? { pct: spot.requiredPct, rakeLabel: spot.rakeLabel } : null}
                       defaultRiskBB={facingBet ? userToCall : Math.max(1, Math.round(dynamicPot * 0.66))}
                       defaultRewardBB={Math.max(1, dynamicPot)}
                     />
