@@ -86,6 +86,15 @@ export function pastHeroNodes(live: LiveHand, fixed: PageFixed, sv: { tracked: b
   return out;
 }
 
+/**
+ * Ta range de départ pour toute la main : celle du moment de ta première décision du flop (cartes du flop retirées),
+ * celle avec laquelle la page t'a conseillé à ce moment-là. Prise sur le board en cours, elle perdrait les mains qui
+ * contiennent la turn ou la river : tes décisions passées seraient rejouées avec une autre range que sur le moment.
+ */
+export function selfStart(nodes: PastNode[]): Combo[] | null {
+  return nodes.length ? postflopContext({ ...nodes[0].input, skipEndgame: true })?.heroStart ?? null : null;
+}
+
 export interface SelfRangeResult {
   range: Combo[];
   /** Ta vraie range au début de la street en cours (celle que reçoit le solveur, qui rejoue lui-même la street). */

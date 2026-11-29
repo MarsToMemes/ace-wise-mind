@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pastHeroNodes, selfRangeOnPage, selfRangeSync, adviceKind, actionKind, type PageFixed } from "@/lib/selfRangePage";
+import { pastHeroNodes, selfRangeOnPage, selfRangeSync, selfStart, adviceKind, actionKind, type PageFixed } from "@/lib/selfRangePage";
 import { postflopContext } from "@/lib/postflopContext";
 import type { PlayerAction } from "@/components/ActionMenu";
 import type { LiveHand } from "@/lib/liveHand";
@@ -68,5 +68,20 @@ describe("vraie range sur la page (D47, étape 3b)", () => {
     const a = (await selfRangeOnPage(start, nodes, { currentStreet: "Turn" }))!;
     const b = selfRangeSync(start, nodes, "Turn");
     expect(b).toEqual(a);
+  }, 60000);
+
+  it("ta range de départ est celle du flop : ta décision du flop est rejouée de la même façon à la turn et à la river", () => {
+    // flop check-check, turn check-check, river : la décision du flop rejouée à la turn puis à la river
+    const acts = [...actions.slice(0, 8), A(2, "Turn", "Check"), A(0, "Turn", "Check"), A(2, "River", "Bet", 3)];
+    const atTurn = pastHeroNodes(live(["Kh", "7h"], acts.slice(0, 9), ["Ks", "9d", "4c", "7s"]), fixed, sv);
+    const atRiver = pastHeroNodes(live(["Kh", "7h"], acts, ["Ks", "9d", "4c", "7s", "2h"]), fixed, sv);
+    const ids = (cs: { cards: string[] }[]) => cs.map(c => c.cards.join("")).sort();
+    expect(ids(selfStart(atRiver)!)).toEqual(ids(selfStart(atTurn)!));
+    const flopTurn = selfRangeSync(selfStart(atTurn)!, atTurn.slice(0, 1)).range;
+    const flopRiver = selfRangeSync(selfStart(atRiver)!, atRiver.slice(0, 1)).range;
+    expect(ids(flopRiver)).toEqual(ids(flopTurn));
+    // au flop (aucune décision passée), la page conseillait avec cette même range de départ
+    const flopCtx = postflopContext({ ...atTurn[0].input, skipEndgame: true })!;
+    expect(ids(selfStart(atTurn)!)).toEqual(ids(flopCtx.heroStart));
   }, 60000);
 });

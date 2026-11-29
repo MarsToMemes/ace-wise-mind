@@ -87,7 +87,7 @@ import { FooterDisclaimer } from "@/components/FooterDisclaimer";
 import { trackPot } from "@/lib/potTracker";
 import { siteView } from "@/lib/siteView";
 import { postflopContext } from "@/lib/postflopContext";
-import { pastHeroNodes, rememberSolver, nodeKey, type PageFixed } from "@/lib/selfRangePage";
+import { pastHeroNodes, rememberSolver, nodeKey, selfStart, type PageFixed } from "@/lib/selfRangePage";
 import { useSelfRange } from "@/hooks/use-self-range";
 import { VoiceInput } from "@/components/VoiceInput";
 import type { VoiceResult, VoiceTable } from "@/lib/voiceInput";
@@ -417,7 +417,9 @@ const Index = () => {
   const selfKey = useMemo(() => (postflopBase && pastNodes?.length
     ? JSON.stringify([hole, board, actionHistory.map(a => [a.seatIdx, a.street, a.type, a.amountBB]), postflopBase.heroStart.length, postflopBase.heroStart[0]?.cards, pfFixed.exploitMode, pfFixed.analyzerMode])
     : ""), [postflopBase, pastNodes, hole, board, actionHistory, pfFixed]);
-  const selfRange = useSelfRange(postflopBase?.heroStart ?? null, pastNodes, selfKey, currentStreet);
+  // range de départ : celle de ta première décision du flop (pas celle du board en cours)
+  const selfFrom = useMemo(() => (pastNodes?.length ? selfStart(pastNodes) : null), [pastNodes]);
+  const selfRange = useSelfRange(selfFrom, pastNodes, selfKey, currentStreet);
   const selfDone = selfRange.status === "done" && !!selfRange.result;
   // le conseil et le solveur avec ta vraie range ; le solveur attend qu'elle soit prête (pas de calcul en double)
   const postflopCtx = useMemo(() => postflopContext({
