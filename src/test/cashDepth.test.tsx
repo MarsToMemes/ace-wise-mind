@@ -47,7 +47,9 @@ describe("décision synthétique : profondeur non calculée", () => {
     render(<DecisionVerdict street="Preflop" engine={engine} polar={null} pot={1.5} toCall={1} stack={50}
       solver={null} solverNote="La bibliothèque cash n'est calculée qu'à 100 bb (ton tapis : 50 bb)." />);
     expect(screen.getByText(/n'est calculée qu'à 100 bb/)).toBeTruthy();
-    expect(screen.getByText(/Approximation/)).toBeTruthy();
+    expect(screen.getByText("Approximation · moteur de base")).toBeTruthy();
+    // S1 : le moteur réel est aussi écrit sous l'en-tête
+    expect(screen.getByTestId("decision-engine").dataset.engine).toBe("Approximation");
     expect(screen.queryByText(/Solveur GTOpen/)).toBeNull();
   });
   it("sans choix Tournoi / Cash quand le format est imposé", () => {

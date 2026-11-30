@@ -10,6 +10,7 @@ import { pickMain } from "@/engines/multiway/display";
 import { EMPTY_NODE_LABEL, type EmptyNodeAdvice } from "@/engines/emptyNodeAdvice";
 import { defenseText } from "@/engines/allInDefense";
 import type { EndgameView, SolverPreflop } from "@/components/DecisionVerdict";
+import type { EngineLabel, SkipCode, SolverInfo } from "@/lib/decisionSource";
 
 export interface VerdictInput {
   street: "Preflop" | "Flop" | "Turn" | "River";
@@ -36,6 +37,14 @@ export interface Verdict {
   plan: string[];
   handLine: string;
   context: string;
+  /** Moteur qui a produit la décision, posé par la branche de code exécutée (S1). */
+  engine: EngineLabel;
+  /** Hors solveur CFR : pourquoi il n'a pas produit la décision (code précis) ; null quand c'est lui. */
+  skip: SkipCode | null;
+  /** Conseil indicatif (règles, moteur de base, approximation). */
+  indicative: boolean;
+  /** Ce que le solveur a calculé (arbre, itérations, exploitabilité, temps), quand c'est lui. */
+  solverInfo: SolverInfo | null;
 }
 
 const ENDGAME_VERB = (k: ActKind, label: string) =>
@@ -62,9 +71,14 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
   let plan: string[] = [];
   let handLine = "";
   let context = "";
+  let eng: EngineLabel = "Moteur de base";
+  let skip: SkipCode | null = null;
+  let solverInfo: SolverInfo | null = null;
 
   if (street === "Preflop" && solver) {
     const cov = solver.coverage;
+    eng = cov?.level === "approx" ? "Approximation" : "Bibliothèque préflop";
+    skip = "PREFLOP_BIBLIOTHEQUE";
     source = cov?.level === "rare" ? `Solveur · ligne rare · ${solver.label}`
       : cov?.level === "approx" ? `Solveur · approché · ${solver.label}` : `Solveur GTOpen · ${solver.label}`;
     sourceTone = cov?.level === "rare" ? "text-amber-300 border-amber-500/50"
@@ -82,6 +96,9 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     ];
   } else if ((street === "Turn" || street === "River") && (endgame?.status === "done" || endgame?.status === "running") && endgame.result && !endgame.guard) {
     const r = endgame.result;
+    eng = "Solveur CFR";
+    solverInfo = { tree: r.tree ?? (r.players && r.players > 2 ? "arbre multiway du spot" : "arbre du site"), iterations: r.iterations,
+      exploitPct: r.exploitPct, ms: r.ms, partial: endgame.status === "running", players: r.players ?? 2 };
     // multiway : la plus rentable si le calcul n'a pas fini de régler ta main (D32)
     const pick = r.players && r.players > 2 ? pickMain(r.actions, pot) : null;
     let main = pick ? pick.main : r.actions.reduce((b, a) => (a.freq > b.freq ? a : b), r.actions[0]);
@@ -108,6 +125,14 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     if (!r.heroInRange) reasons.push("Ta main n'est presque jamais dans ta range ici : le résultat est indicatif.");
   } else if (street !== "Preflop" && postflop) {
     source = "Conseiller postflop";
+    eng = "Conseiller à règles";
+    // pourquoi le solveur n'a pas produit cette décision : code posé là où il s'est arrêté (S1)
+    skip = street === "Flop" ? "FLOP_NON_COUVERT"
+      : endgame?.guard ? "GARDE_FOU"
+      : endgame?.skip ? endgame.skip
+      : endgame?.status === "running" ? "CALCUL_EN_COURS"
+      : endgame?.status === "error" ? "ERREUR_CALCUL"
+      : "SOLVEUR_NON_DEMANDE";
     verb = postflop.verb;
     sizeLine = postflop.label;
     mix = postflop.mix;
@@ -121,6 +146,8 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     handLine = postflop.defense ? `Ta main : ${Math.round(100 * postflop.defense.percentile)}e centile de ta range` : `Ta main : ${ROLE_LABEL[postflop.role]}`;
   } else {
     // repli : moteur de base (sans position ou sans cartes adverses connues)
+    eng = street === "Preflop" && (solverNote || emptyNode) ? "Approximation" : "Moteur de base";
+    skip = street === "Preflop" ? "PREFLOP_HORS_BIBLIOTHEQUE" : "SANS_POSITION";
     if (street === "Preflop" && solverNote) { source = "Approximation · moteur de base"; context = solverNote; }
     let action: string = engine.suggestedAction;
     if (action === "Raise" && toCall <= 0) action = "Bet";
@@ -150,5 +177,6 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
       } else reasons.push(why);
     }
   }
-  return { source, sourceTone, sourceHint, verb, sizeLine, mix, reasons, plan, handLine, context };
+  return { source, sourceTone, sourceHint, verb, sizeLine, mix, reasons, plan, handLine, context,
+    engine: eng, skip, indicative: eng !== "Solveur CFR" && eng !== "Bibliothèque préflop", solverInfo };
 }

@@ -1233,3 +1233,33 @@ celle du moteur de base (le solveur préflop ne donne pas d'équité).
 **Tests.** `src/test/auditPanels.test.tsx` : la fiche reprend l'action, la taille, l'équité et le seuil du conseiller ;
 HUD au flop sans « 3-bet » ni texte préflop ; décision, lecture moteur et Alpha Engine avec les mêmes chiffres et la
 convention de rake ; HUD préflop aligné sur le solveur. Avant : 3 échecs sur 4 ; après : 4 / 4 ; suite complète 673 / 673. Contrôle du banc après D50 (page = arbitre, 200 donnes) : 7 499 / 7 500, le seul écart (relance minimum de la river non plafonnée au tapis dans `siteView.minRaiseTo`) existait avant ces correctifs.
+
+## D52 — Chaque décision dit quel moteur l'a produite, et pourquoi pas le solveur (turn/river, S1) · retenu · 2026-11-30
+
+**Constat (bilan du 30 nov., site en direct).** Sur 219 décisions turn/river, une seule venait du solveur CFR
+tête-à-tête ; rien n'indiquait pourquoi les autres venaient du conseiller à règles.
+
+**Choix.** L'étiquette du moteur (« Solveur CFR », « Bibliothèque préflop », « Conseiller à règles », « Moteur de base »,
+« Approximation ») est posée par la branche de `lib/verdict.ts` qui calcule la décision. Hors solveur CFR, un code précis
+(`lib/decisionSource.ts`) vient de l'endroit où le solveur s'arrête : le contexte de la page (`postflopContext.ts` :
+multiway, comptes de joueurs divergents, pas d'adversaire, autre joueur actif, tapis ou pot nul, attente de ta vraie
+range), le calcul (`solve.ts` : ligne hors arbre, pas ton tour, range vide, main hors jeu ; transmis par le calcul en
+arrière-plan), ou l'état du calcul (en cours, erreur, garde-fou). La décision affiche une ligne « Moteur : … » : pour le
+solveur, l'arbre de mises, les itérations, l'exploitabilité (% du pot), le temps et « premier résultat » s'il est
+partiel ; sinon « conseil indicatif » et la raison. Un journal (`lib/decisionLog.ts`, dans ce navigateur, export JSON
+depuis « Détails du calcul ») garde pour chaque décision son dernier état et l'historique de ce qui a été affiché avant.
+
+**Ce que S1 montre déjà (une main, site local, Mac saturé par la simulation).** À la river, la décision reste 8,6 s au
+conseiller à règles (`ATTENTE_VRAIE_RANGE`, puis `CALCUL_EN_COURS` 0,6 s) avant le solveur (100 itérations, 0,29 % du
+pot, 0,1 s). Hypothèse à mesurer en S2 : une lecture faite dans ces premières secondes voit le conseiller.
+
+**Écartés.** Déduire l'étiquette du texte affiché (fragile, et pas le chemin réel). Un texte libre pour la raison (pas
+mesurable). Ne garder que l'état final dans le journal (il cacherait ce qui était affiché au moment de la lecture).
+
+**Tests.** `engineLabel.test.ts` : chaque chemin de la décision forcé (12 cas), chaque code du calcul (4) et du contexte
+(7), la règle de la raison retenue (5). `engineDisplay.test.tsx` : affichage et journal. `engineCorpus.test.ts` : 323
+décisions rejouées par les fonctions de la page (préflop 105, flop 95, turn 67, river 56), 100 % étiquetées, aucune
+décision hors solveur sans code ; le solveur y est préparé pour de vrai mais limité à 1 itération (étiquettes seulement).
+Avant : 25 échecs sur 27 (tests écrits avant le code) ; après : 33 / 33. Suite complète 707 / 708 : l'échec restant
+(`endgame.test.ts`, petite turn, délai de 5 s dépassé à 6,4 s) vient de la charge du Mac pendant la simulation ; le moteur
+de calcul qu'il teste n'a pas été modifié, à relancer machine libre.

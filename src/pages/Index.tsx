@@ -58,6 +58,8 @@ import { estimate as estimateStats, FAMILY_LABEL } from "@/engines/playerStats";
 import type { SolverPreflop, EndgameView } from "@/components/DecisionVerdict";
 import { verdictOf } from "@/lib/verdict";
 import { spotSummary } from "@/lib/spotSummary";
+import { recordDecision } from "@/lib/decisionLog";
+import { solverSkipOf } from "@/lib/decisionSource";
 import { SolverSpotsPanel } from "@/components/SolverSpotsPanel";
 import { SolverAdviceBox } from "@/components/SolverAdviceBox";
 import { ShowdownPanel } from "@/components/ShowdownPanel";
@@ -435,6 +437,7 @@ const Index = () => {
     heroRangeOverride: selfDone ? selfRange.result!.range : null,
     heroRangeStreetStart: selfDone ? selfRange.result!.streetStart : null,
     skipEndgame: !!pastNodes?.length && !selfDone,
+    skipReason: pastNodes?.length && !selfDone ? "ATTENTE_VRAIE_RANGE" : null,
   }), [pfInput, selfDone, selfRange.result, pastNodes]);
   const postflopAdvice = postflopCtx?.advice ?? null;
   const selfRangeNote = selfRange.status === "running"
@@ -884,8 +887,11 @@ const Index = () => {
               ? `Solveur multiway : la ligne jouée n'arrive presque jamais dans le jeu calculé, donc le solveur n'est pas fiable à ta décision (ta range y perdrait ${(multiway.result.localPct ?? 0).toFixed(1).replace(".", ",")} % du pot) : conseil maison.`
               : `Solveur multiway : précision insuffisante dans le temps donné (${multiway.result.exploitPct.toFixed(1).replace(".", ",")} % du pot) : conseil maison.`) : null,
           multiway.status === "error" ? "Solveur multiway : erreur de calcul, conseil maison affiché." : null].filter(Boolean).join(" ") || null,
+          skip: multiway.status === "rough" ? "MULTIWAY_IMPRECIS" : multiway.status === "error" ? "ERREUR_CALCUL"
+            : solverSkipOf({ contextSkip: postflopCtx?.endgameSkip, requested: true, status: multiway.status, hasResult: multiway.status === "done" }),
         }
-        : { ...endgame, note: postflopCtx?.endgameNote ?? null, guard: endgameGuard };
+        : { ...endgame, note: postflopCtx?.endgameNote ?? null, guard: endgameGuard,
+          skip: solverSkipOf({ contextSkip: postflopCtx?.endgameSkip, requested: !!postflopCtx?.endgame, status: endgame.status, calcSkip: endgame.skip, hasResult: !!endgame.result }) };
   // la décision synthétique, calculée une fois, et sa fiche commune : tous les panneaux lisent les mêmes action, taille,
   // équité et seuil (audit, bug 3, docs/DECISIONS.md D51)
   const verdict = verdictOf({ street: currentStreet, engine, polar: polarization, pot: dynamicPot, toCall: userToCall, stack: effLeft,
@@ -893,6 +899,16 @@ const Index = () => {
     solverNote: cashCover.note, emptyNode: currentStreet === "Preflop" ? emptyNode : null });
   const spot = verdict && !view.done ? spotSummary({ street: currentStreet, verdict, postflop: postflopAdvice, engine,
     emptyNode: currentStreet === "Preflop" ? emptyNode : null, pot: dynamicPot, toCall: userToCall, rake: analyzerMode === "cash" ? CASH_RAKE : null }) : null;
+
+  // journal des décisions (S1) : moteur réel et code de non-déclenchement de chaque décision affichée
+  const decisionKey = hole.length === 2 && dealerIdx >= 0 && userIdx >= 0
+    ? JSON.stringify([hole, board, actionHistory.map(a => [a.seatIdx, a.street, a.type, a.amountBB])]) : "";
+  useEffect(() => {
+    if (!verdict || !decisionKey || view.done) return;
+    recordDecision({ key: decisionKey, at: Date.now(), street: currentStreet, engine: verdict.engine, skip: verdict.skip, verb: verdict.verb, sizeLine: verdict.sizeLine,
+      solver: verdict.solverInfo ? { iterations: verdict.solverInfo.iterations, exploitPct: verdict.solverInfo.exploitPct, ms: verdict.solverInfo.ms, partial: verdict.solverInfo.partial } : null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [decisionKey, verdict?.engine, verdict?.skip, verdict?.verb, verdict?.sizeLine, verdict?.solverInfo?.iterations, verdict?.solverInfo?.partial, view.done]);
 
   // décision synthétique : affichée à côté de la table (droite sur ordinateur, sous la table sur mobile)
   const decisionBox = (

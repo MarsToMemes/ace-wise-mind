@@ -35,6 +35,14 @@ const ROOT_SIZES: Record<EndStreet, Required<Sizes>> = {
   Turn: { bets: [0.33, 0.75, 1.25], raise: false, maxAggr: 2 },
 };
 const RIVER_AFTER_TURN: Required<Sizes> = { bets: [0.5, 1], raise: false, maxAggr: 2 };
+
+/** Arbre de mises en clair, affiché avec la décision du solveur (S1). */
+export function treeLabel(street: EndStreet, sizes?: Sizes): string {
+  const z = { ...ROOT_SIZES[street], ...(sizes ?? {}) };
+  const pc = (b: number[]) => b.map(f => Math.round(f * 100)).join(", ");
+  const here = `${street === "Turn" ? "turn" : "river"} : mises ${pc(z.bets)} % du pot + tapis${z.raise ? ", relance pot + tapis" : ", relance tapis"}, ${z.maxAggr} mises ou relances au plus`;
+  return street === "Turn" ? `${here} ; river : mises ${pc(RIVER_AFTER_TURN.bets)} % + tapis` : here;
+}
 const JAM_AT = 0.67;
 const r1 = (x: number) => Math.round(x * 10) / 10;
 

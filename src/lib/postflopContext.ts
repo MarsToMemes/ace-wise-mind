@@ -13,6 +13,7 @@ import { topPercentRange } from "@/engines/preflopEquity";
 import { estimate as estimateStats } from "@/engines/playerStats";
 import type { EndgameInput } from "@/engines/endgame/solve";
 import type { MultiwayJob } from "@/hooks/use-multiway-solve";
+import type { SkipCode } from "@/lib/decisionSource";
 import { multiwayRoute } from "@/engines/multiway/route";
 import { getSolverBaseGame } from "@/engines/solverSpots";
 import { lineRanges, type LinePotType } from "@/engines/lineRanges";
@@ -34,12 +35,16 @@ export interface PostflopContextInput {
   heroRangeOverride?: Combo[] | null;
   /** Sans l'entrée du solveur de fin de main (rejouer tes décisions passées n'en a pas besoin). */
   skipEndgame?: boolean;
+  /** Pourquoi le solveur est sauté (S1), ex. ATTENTE_VRAIE_RANGE quand la page attend ta vraie range. */
+  skipReason?: SkipCode | null;
   /** Ta vraie range au début de la street (étape 3c) : celle que reçoit le solveur, qui rejoue lui-même la street. */
   heroRangeStreetStart?: Combo[] | null;
 }
 
 export interface PostflopContext {
   advice: PostflopAdvice; endgame: Omit<EndgameInput, "onProgress"> | null; endgameNote: string | null;
+  /** Turn et river sans entrée du solveur ni solveur multiway : la raison précise (S1). */
+  endgameSkip: SkipCode | null;
   rangeSource: string; multiway: MultiwayJob | null;
   /** Ta range de départ (ligne préflop), avant les filtres de ligne : le départ de ta vraie range. */
   heroStart: Combo[];
@@ -153,9 +158,13 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     let endgame: Omit<EndgameInput, "onProgress"> | null = null;
     let endgameNote: string | null = null;
     let multiway: MultiwayJob | null = null;
-    if (!inp.skipEndgame && (currentStreet === "Turn" || currentStreet === "River") && board.length >= (currentStreet === "Turn" ? 4 : 5)) {
+    let endgameSkip: SkipCode | null = null;
+    const lateStreet = (currentStreet === "Turn" || currentStreet === "River") && board.length >= (currentStreet === "Turn" ? 4 : 5);
+    if (lateStreet && inp.skipEndgame) endgameSkip = inp.skipReason ?? null;
+    if (!inp.skipEndgame && lateStreet) {
       const curActs = actionHistory.filter(a => a.street === currentStreet && a.type !== "Fold");
-      if (exploit.realOpponents !== 1 || vSeat < 0 || curActs.some(a => a.seatIdx !== userIdx && a.seatIdx !== vSeat)) {
+      const others = curActs.some(a => a.seatIdx !== userIdx && a.seatIdx !== vSeat);
+      if (exploit.realOpponents !== 1 || vSeat < 0 || others) {
         endgameNote = "Solveur de fin de main : seulement en tête-à-tête (pot à 3 ou plus : conseil maison).";
         // pot à 3 ou plus : solveur multiway exact à la river à 3 joueurs (D29), sinon conseil maison avec la raison
         const route = multiwayRoute({
@@ -168,6 +177,14 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
           endgameNote = route.spot.notes.length ? `Solveur multiway : ${route.spot.notes.join(" ").replace(/^./, c => c.toLowerCase())}` : null;
         } else if (route.kind === "house") endgameNote = route.note;
         else if (route.kind === "none") endgameNote = null;
+        // raison précise (S1) : un seul adversaire compté mais pas identifié, ou un autre joueur qui agit ; sinon ce que
+        // dit la main rejouée (« tête-à-tête » alors que la page compte plusieurs adversaires : les deux comptes divergent)
+        endgameSkip = route.kind === "multiway" ? null
+          : exploit.realOpponents === 1 && vSeat < 0 ? "PAS_D_ADVERSAIRE"
+          : exploit.realOpponents === 1 && others ? "AUTRES_JOUEURS_ACTIFS"
+          : route.kind === "none" ? "PAS_TON_TOUR"
+          : route.kind === "headsup" ? "COMPTE_JOUEURS_DIVERGE"
+          : "MULTIWAY";
       } else {
         const order = ["Preflop", "Flop", "Turn", "River"];
         const before = actionHistory.filter(a => order.indexOf(a.street) < order.indexOf(currentStreet));
@@ -178,6 +195,7 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
         const villainEg = filterByLine(villainBase, board, villainLine);
         const heroEg = inp.heroRangeStreetStart ? removeDead(inp.heroRangeStreetStart, board) : heroRangeLine;
         const kind = { Check: "check", Bet: "bet", Raise: "raise", Call: "call", Fold: "fold" } as const;
+        if (!(egStack > 0 && startPot > 0)) endgameSkip = "TAPIS_OU_POT_NUL";
         if (egStack > 0 && startPot > 0) endgame = {
           street: currentStreet, board: board.slice(0, currentStreet === "Turn" ? 4 : 5), startPot, stack: egStack,
           ranges: heroFirst ? [heroEg, villainEg] : [villainEg, heroEg],
@@ -188,5 +206,5 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
         };
       }
     }
-    return { advice, endgame, endgameNote, rangeSource, multiway, heroStart };
+    return { advice, endgame, endgameNote, endgameSkip, rangeSource, multiway, heroStart };
 }

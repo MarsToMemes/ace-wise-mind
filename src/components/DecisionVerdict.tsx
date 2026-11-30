@@ -14,9 +14,13 @@ import type { Coverage } from "@/engines/solverSpots";
 import type { RakeRule } from "@/core/rake";
 import { verdictOf, type Verdict } from "@/lib/verdict";
 import type { SpotSummary } from "@/lib/spotSummary";
+import { SKIP_TEXT, type SkipCode } from "@/lib/decisionSource";
+import { decisionLogJson } from "@/lib/decisionLog";
 
 /** `guard` : le solveur voulait bluffer contre un récréatif ; on garde le conseil maison (texte de l'explication). */
 export type EndgameView = EndgameState & { note: string | null; guard?: string | null;
+  /** Pourquoi le solveur ne produit pas (ou pas encore) la décision : code posé là où il s'arrête (S1). */
+  skip?: SkipCode | null;
   /** Solveur multiway en cours : précision de la meilleure stratégie (% du pot) et temps écoulé (étape A3). */
   live?: { pct: number; seconds: number } | null };
 
@@ -113,7 +117,12 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
   const spr = pot > 0 ? stack / pot : 99;
   // la décision principale (lib/verdict.ts) : celle que la page a calculée une fois pour tous les panneaux (audit, bug 3)
   const v = verdict ?? verdictOf({ street, engine, polar, pot, toCall, stack, solver, postflop, endgame, solverNote, emptyNode })!;
-  const { source, sourceTone, sourceHint, verb, sizeLine, mix, reasons, plan, handLine, context } = v;
+  const { source, sourceTone, sourceHint, verb, sizeLine, mix, reasons, plan, handLine, context, engine: eng, skip, indicative, solverInfo } = v;
+  const fr2 = (x: number, d = 1) => x.toFixed(d).replace(".", ",");
+  // le moteur qui a produit cette décision, et pourquoi pas le solveur CFR (S1)
+  const engineLine = solverInfo
+    ? `Moteur : Solveur CFR${solverInfo.players > 2 ? ` (multiway, ${solverInfo.players} joueurs, sans garantie d'équilibre)` : ""} · arbre : ${solverInfo.tree} · ${solverInfo.iterations} itérations · exploitabilité ${fr2(solverInfo.exploitPct, 2)} % du pot · ${fr2(solverInfo.ms / 1000)} s${solverInfo.partial ? " · premier résultat, calcul en cours" : ""}`
+    : `Moteur : ${eng}${indicative ? " · conseil indicatif" : ""}${skip ? ` · solveur CFR non utilisé : ${SKIP_TEXT[skip]} (${skip})` : ""}`;
 
   const ex = exploit?.mode ? exploit : undefined;
   const exAction = ex?.adjust.action ?? (street === "Preflop" && ex?.adjust.isoSizeBB ? `Iso-raise ~${ex.adjust.isoSizeBB} bb` : undefined);
@@ -155,6 +164,8 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
           )}
         </div>
       </div>
+
+      <p data-testid="decision-engine" data-engine={eng} data-skip={skip ?? ""} className="text-[11px] text-muted-foreground leading-snug">{engineLine}</p>
 
       {context && <p data-dock-extra="2" data-dock-area="context" className="text-sm text-muted-foreground">{context}</p>}
 
@@ -227,6 +238,13 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
       {/* Détails */}
       <details data-dock-extra="1" data-dock-area="details" className="rounded-md border border-border/50 px-3 py-2 text-xs">
         <summary className="cursor-pointer text-muted-foreground">Détails du calcul</summary>
+        <button type="button" className="mt-2 underline text-muted-foreground hover:text-foreground"
+          onClick={() => {
+            const url = URL.createObjectURL(new Blob([decisionLogJson()], { type: "application/json" }));
+            const a = document.createElement("a"); a.href = url; a.download = "journal-decisions.json"; a.click(); URL.revokeObjectURL(url);
+          }}>
+          Exporter le journal des décisions (moteur et raison de chaque décision)
+        </button>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
           {street === "Preflop" && solver?.version && <Detail label="Table préflop" value={`${solver.label} · calculée le ${solver.version}`} />}
           {rangeSource && street !== "Preflop" && <Detail label="Ranges d'entrée" value={rangeSource} />}

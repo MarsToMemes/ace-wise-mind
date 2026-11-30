@@ -6,7 +6,8 @@ import { relStrength } from "@/engines/postflopRanges";
 import { detectDraws } from "@/lib/pokerEngine";
 import { Solver, type SolverOptions, type ChanceDelegate } from "@/engines/endgame/cfr";
 import type { RakeRule } from "@/core/rake";
-import type { ActKind, ActNode, EndStreet, PathAct, Action, Sizes } from "@/engines/endgame/tree";
+import { treeLabel, type ActKind, type ActNode, type EndStreet, type PathAct, type Action, type Sizes } from "@/engines/endgame/tree";
+import type { SkipCode } from "@/lib/decisionSource";
 
 export interface EndgameInput {
   street: EndStreet;
@@ -27,6 +28,8 @@ export interface EndgameInput {
   firstResultMs?: number;
   /** Reçoit ce premier résultat ; le calcul continue jusqu'à la précision visée ou à la limite. */
   onPartial?: (r: EndgameResult) => void;
+  /** Reçoit la raison précise quand le calcul ne rend rien (S1). */
+  onSkip?: (code: SkipCode) => void;
 }
 
 /**
@@ -52,6 +55,8 @@ export interface EndgameResult {
   combos: number[];
   /** Joueurs dans le coup (absent : 2). */
   players?: number;
+  /** Arbre de mises utilisé (S1), ex. « Mises 33, 75, 125 % du pot + tapis… ». */
+  tree?: string;
   /** Perte moyenne de ta range en suivant la stratégie à ta décision (% du pot) : grande quand la ligne jouée est rare (D32). */
   localPct?: number;
   /** Rendu par la mémoire des spots (déjà calculé) : `ms` est alors le temps de relecture. */
@@ -99,7 +104,10 @@ function prepare(inp: EndgameInput) {
   const s = new Solver(opts);
   const target = s.pathNode;
   const hi = s.hs[hero].key.get(hk);
-  if (!target || target.player !== hero || hi === undefined || !s.hs[vil].n) return null;
+  // raison précise quand le calcul ne peut rien rendre (S1)
+  const fail: SkipCode | null = !target ? "LIGNE_HORS_ARBRE" : target.player !== hero ? "PAS_TON_TOUR"
+    : hi === undefined ? "MAIN_HORS_JEU" : !s.hs[vil].n ? "RANGE_VIDE" : null;
+  if (fail || !target || hi === undefined) return { fail: fail ?? "LIGNE_HORS_ARBRE" } as const;
   const lim = ENDGAME_LIMITS[inp.street];
   const maxIter = inp.maxIter ?? lim.maxIter;
   const budget = inp.timeBudgetMs ?? lim.budgetMs;
@@ -109,7 +117,7 @@ function prepare(inp: EndgameInput) {
   const chunk = inp.street === "River" ? 50 : 10, checkEvery = 50;
   return { s, opts, hero, vil, hi, heroInRange, target, maxIter, budget, goal, chunk, checkEvery, firstMs };
 }
-type Prepared = NonNullable<ReturnType<typeof prepare>>;
+type Prepared = Exclude<ReturnType<typeof prepare>, { fail: SkipCode }>;
 
 /** Portée de chaque joueur jusqu'au nœud où tu joues (stratégies moyennes). */
 function pathReach(p: Prepared): [Float32Array, Float32Array] {
@@ -163,7 +171,7 @@ function assemble(inp: EndgameInput, p: Prepared, reach: [Float32Array, Float32A
     street: inp.street, actions, range,
     exploitPct: exploit,
     iterations: s.iterations, ms: Date.now() - t0,
-    combos: [s.hs[0].n, s.hs[1].n], heroInRange, heroActions,
+    combos: [s.hs[0].n, s.hs[1].n], heroInRange, heroActions, tree: treeLabel(inp.street, inp.sizes),
   };
 }
 
@@ -172,7 +180,7 @@ const clock = () => (typeof performance !== "undefined" ? performance.now() : Da
 export function solveEndgame(inp: EndgameInput): EndgameResult | null {
   const t0 = Date.now();
   const p = prepare(inp);
-  if (!p) return null;
+  if ("fail" in p) { inp.onSkip?.(p.fail); return null; }
   const { s, maxIter, budget, goal, chunk, checkEvery, firstMs } = p;
   const deadline = clock() + budget;
   const result = (exploit: number) => {
@@ -202,7 +210,7 @@ export function solveEndgame(inp: EndgameInput): EndgameResult | null {
 export async function solveEndgameAsync(inp: EndgameInput, start: (o: SolverOptions) => Promise<ChanceDelegate>): Promise<EndgameResult | null> {
   const t0 = Date.now();
   const p = prepare(inp);
-  if (!p) return null;
+  if ("fail" in p) { inp.onSkip?.(p.fail); return null; }
   const { s, maxIter, budget, goal, chunk, checkEvery, firstMs } = p;
   const ask = await start(p.opts);
   const deadline = clock() + budget;
