@@ -34,7 +34,7 @@ describe("étiquette du moteur, chemin par chemin (S1)", () => {
   it("turn/river, solveur fini → Solveur CFR, avec arbre, itérations, exploitabilité et temps", () => {
     const v = verdictOf(base({ postflop, endgame: eg("done", { result }) }))!;
     expect([v.engine, v.skip, v.indicative]).toEqual(["Solveur CFR", null, false]);
-    expect(v.solverInfo).toEqual({ tree: "Mises 33, 75, 125 % du pot + tapis", iterations: 450, exploitPct: 0.21, ms: 1200, partial: false, players: 2 });
+    expect(v.solverInfo).toEqual({ tree: "Mises 33, 75, 125 % du pot + tapis", iterations: 450, exploitPct: 0.21, ms: 1200, partial: false, converged: true, players: 2 });
   });
   it("turn, premier résultat pendant le calcul → Solveur CFR marqué partiel", () => {
     const v = verdictOf(base({ street: "Turn", postflop, endgame: eg("running", { result }) }))!;

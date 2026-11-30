@@ -1357,3 +1357,35 @@ C'est un changement de convention de l'arbitre, annoncé ici, pas un seuil assou
 **Mesure.** Partie A sur le code de S3 : A2 20 000 mains, écarts moteur 0, abattage 0, page 0 (6 887 avant
 l'alignement), conseil 0 ; 5 250 écarts de convention connus (même famille qu'avant, ~566 pour 2 000 mains) ; A1 28 / 28,
 A3 12 / 12, A4 16 / 16 et 8 / 8, B1 5 / 5. Suite complète 715 / 715.
+
+## D58 — Temps du solveur mesuré (ordinateur, téléphone émulé), premier résultat à 5 s, résultat non convergé marqué (S4) · retenu · 2026-11-30
+
+**Mesures** (`tests-solveur/s4/mesure.ts`, entrées exactes de la page sur des spots du corpus S2, un spot à la fois
+comme sur le site, limites du site ; rapports `…-s4-ordinateur-8-ouvriers` et `…-s4-telephone-emule-…`).
+
+| Réglage | Rue | Spots | p50 | p90 | p99 | Précision visée (0,3 % du pot) atteinte | Exploitabilité p50 / max |
+|---|---|---|---|---|---|---|---|
+| Ordinateur, 8 ouvriers | Turn | 70 | 8,4 s | 16,0 s | 29,2 s | 100 % | 0,24 / 0,30 % |
+| Ordinateur | River | 158 | < 0,1 s | 0,1 s | 0,3 s | 100 % | 0,20 / 0,30 % |
+| Téléphone émulé (2 ouvriers, cœurs lents du Mac) | Turn | 30 | 30,8 s | 31,8 s | 32,3 s | 43 % | 0,69 / 6,4 % |
+| Téléphone émulé | River | 60 | 0,3 s | 0,8 s | 1,2 s | 100 % | 0,18 / 0,30 % |
+
+« Téléphone émulé » : processus limité aux cœurs d'efficacité du Mac (`taskpolicy -c background`) avec 2 ouvriers ;
+pas un vrai téléphone ni un bridage mesuré, ordre de grandeur seulement. Budget par rue : river 3 s (largement tenu
+partout), turn 30 s (tenu sur ordinateur ; sur téléphone, plus de la moitié des spots s'arrêtent à la limite sans
+atteindre la précision visée).
+
+**Choix.** (1) Un résultat qui n'atteint pas la précision visée n'est jamais présenté comme final : la ligne du moteur
+écrit « non convergé : précision X % du pot (visée 0,3 %), conseil indicatif » (`verdict.ts` : `converged`,
+`indicative`). (2) Seuil changé, annoncé : à la turn, le premier résultat est affiché à **5 s** au lieu de 15 s
+(`ENDGAME_LIMITS.Turn.firstResultMs`), avec sa précision et la mention « premier résultat, calcul en cours » ; le test
+de D41 qui fixait 15 s est mis à jour. Raison : avec 15 s, la page montrait le conseiller à règles jusqu'à 17 s sur
+ordinateur dès que la précision n'était pas atteinte ; les courbes donnent ~1 % du pot à 100 itérations (atteintes en
+quelques secondes sur ordinateur). Les deux mesures ci-dessus ont été faites avec l'ancien seuil.
+
+**Proposé, pas déployé.** Garder en mémoire (navigateur, entre les sessions) les spots déjà résolus ; précalcul hors
+ligne seulement pour une poignée de spots très fréquents (le nombre de boards × lignes rend un précalcul général
+irréaliste). Le calcul se fait déjà hors du fil principal (Web Workers, D41).
+
+**Tests.** `src/test/convergence.test.tsx` (3) : convergé → final ; fini sans précision → « non convergé », indicatif ;
+premier résultat → partiel. Avant : 3 échecs sur 3 ; après : 3 / 3. `endgameParallel.test.ts` : nouveau seuil.

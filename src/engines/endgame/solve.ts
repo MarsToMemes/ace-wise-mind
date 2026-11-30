@@ -33,14 +33,19 @@ export interface EndgameInput {
 }
 
 /**
- * Limites du calcul (D41). Turn : 30 s et 1 000 itérations au plus, sur tous les cœurs ; si la précision visée n'est pas
- * atteinte à 15 s, un premier conseil est affiché puis affiné. River : 3 s, 1 500 itérations (la précision visée est
+ * Limites du calcul (D41, D58). Turn : 30 s et 1 000 itérations au plus, sur tous les cœurs ; si la précision visée n'est
+ * pas atteinte à 5 s, un premier conseil (précision affichée, « non convergé ») est affiché puis affiné. River : 3 s, 1 500 itérations (la précision visée est
  * atteinte bien avant).
  */
 export const ENDGAME_LIMITS: Record<EndStreet, { budgetMs: number; maxIter: number; firstResultMs: number }> = {
-  Turn: { budgetMs: 30000, maxIter: 1000, firstResultMs: 15000 },
+  // premier résultat à 5 s (S4, D58 ; 15 s avant) : affiché avec sa précision et marqué « non convergé », il remplace
+  // le conseiller à règles bien plus tôt (ordinateur : médiane 8,4 s, p90 16 s pour atteindre la précision visée)
+  Turn: { budgetMs: 30000, maxIter: 1000, firstResultMs: 5000 },
   River: { budgetMs: 3000, maxIter: 1500, firstResultMs: Infinity },
 };
+
+/** Précision visée du solveur, en % du pot : en dessous, le résultat est final ; au-dessus, « non convergé » (S4). */
+export const TARGET_PCT = 0.3;
 
 export interface EndgameAction { kind: ActKind; to: number; label: string; freq: number; ev: number }
 export interface EndgameRangeLine { label: string; freq: number; with: string[] }
@@ -112,7 +117,7 @@ function prepare(inp: EndgameInput) {
   const maxIter = inp.maxIter ?? lim.maxIter;
   const budget = inp.timeBudgetMs ?? lim.budgetMs;
   const firstMs = inp.firstResultMs ?? lim.firstResultMs;
-  const goal = inp.targetPct ?? 0.3;
+  const goal = inp.targetPct ?? TARGET_PCT;
   // la précision coûte deux parcours : on la mesure moins souvent à la turn
   const chunk = inp.street === "River" ? 50 : 10, checkEvery = 50;
   return { s, opts, hero, vil, hi, heroInRange, target, maxIter, budget, goal, chunk, checkEvery, firstMs };

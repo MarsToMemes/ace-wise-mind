@@ -16,6 +16,7 @@ import { verdictOf, type Verdict } from "@/lib/verdict";
 import type { SpotSummary } from "@/lib/spotSummary";
 import { SKIP_TEXT, type SkipCode } from "@/lib/decisionSource";
 import { decisionLogJson } from "@/lib/decisionLog";
+import { TARGET_PCT } from "@/engines/endgame/solve";
 
 /** `guard` : le solveur voulait bluffer contre un récréatif ; on garde le conseil maison (texte de l'explication). */
 export type EndgameView = EndgameState & { note: string | null; guard?: string | null;
@@ -123,7 +124,7 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
   const fr2 = (x: number, d = 1) => x.toFixed(d).replace(".", ",");
   // le moteur qui a produit cette décision, et pourquoi pas le solveur CFR (S1)
   const engineLine = solverInfo
-    ? `Moteur : Solveur CFR${solverInfo.players > 2 ? ` (multiway, ${solverInfo.players} joueurs, sans garantie d'équilibre)` : ""} · arbre : ${solverInfo.tree} · ${solverInfo.iterations} itérations · exploitabilité ${fr2(solverInfo.exploitPct, 2)} % du pot · ${fr2(solverInfo.ms / 1000)} s${solverInfo.partial ? " · premier résultat, calcul en cours" : ""}`
+    ? `Moteur : Solveur CFR${solverInfo.players > 2 ? ` (multiway, ${solverInfo.players} joueurs, sans garantie d'équilibre)` : ""} · arbre : ${solverInfo.tree} · ${solverInfo.iterations} itérations · exploitabilité ${fr2(solverInfo.exploitPct, 2)} % du pot · ${fr2(solverInfo.ms / 1000)} s${solverInfo.partial ? " · premier résultat, calcul en cours" : ""}${!solverInfo.converged ? ` · non convergé : précision ${fr2(solverInfo.exploitPct, 2)} % du pot (visée ${fr2(TARGET_PCT, 1)} %), conseil indicatif` : ""}`
     : `Moteur : ${eng}${indicative ? " · conseil indicatif" : ""}${skip ? ` · solveur CFR non utilisé : ${SKIP_TEXT[skip]} (${skip})` : ""}`;
 
   const ex = exploit?.mode ? exploit : undefined;

@@ -11,6 +11,7 @@ import { EMPTY_NODE_LABEL, type EmptyNodeAdvice } from "@/engines/emptyNodeAdvic
 import { defenseText } from "@/engines/allInDefense";
 import type { EndgameView, SolverPreflop } from "@/components/DecisionVerdict";
 import type { EngineLabel, SkipCode, SolverInfo } from "@/lib/decisionSource";
+import { TARGET_PCT } from "@/engines/endgame/solve";
 
 export interface VerdictInput {
   street: "Preflop" | "Flop" | "Turn" | "River";
@@ -100,7 +101,7 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     eng = endgame.approx ? "Approximation" : "Solveur CFR";
     if (endgame.approx) skip = endgame.skip ?? "ATTENTE_VRAIE_RANGE";
     solverInfo = { tree: r.tree ?? (r.players && r.players > 2 ? "arbre multiway du spot" : "arbre du site"), iterations: r.iterations,
-      exploitPct: r.exploitPct, ms: r.ms, partial: endgame.status === "running", players: r.players ?? 2 };
+      exploitPct: r.exploitPct, ms: r.ms, partial: endgame.status === "running", converged: r.exploitPct <= TARGET_PCT, players: r.players ?? 2 };
     // multiway : la plus rentable si le calcul n'a pas fini de régler ta main (D32)
     const pick = r.players && r.players > 2 ? pickMain(r.actions, pot) : null;
     let main = pick ? pick.main : r.actions.reduce((b, a) => (a.freq > b.freq ? a : b), r.actions[0]);
@@ -181,5 +182,7 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     }
   }
   return { source, sourceTone, sourceHint, verb, sizeLine, mix, reasons, plan, handLine, context,
-    engine: eng, skip, indicative: eng !== "Solveur CFR" && eng !== "Bibliothèque préflop", solverInfo };
+    engine: eng, skip, solverInfo,
+    // conseil indicatif : tout sauf une solution finale (solveur convergé, calcul fini) ou la bibliothèque préflop
+    indicative: eng === "Solveur CFR" ? !(solverInfo && solverInfo.converged && !solverInfo.partial) : eng !== "Bibliothèque préflop" };
 }

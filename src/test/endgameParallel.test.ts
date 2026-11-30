@@ -42,8 +42,8 @@ describe("solveur de fin de main, turn sur plusieurs cœurs (D41)", () => {
 });
 
 describe("turn : premier conseil à mi-chemin, puis affinage jusqu'à 30 s (D41)", () => {
-  it("limites de la turn : 30 s, 1 000 itérations, premier conseil à 15 s ; river inchangée (3 s, 1 500)", () => {
-    expect(ENDGAME_LIMITS.Turn).toEqual({ budgetMs: 30000, maxIter: 1000, firstResultMs: 15000 });
+  it("limites de la turn : 30 s, 1 000 itérations, premier conseil à 5 s (S4, D58 ; 15 s avant) ; river inchangée (3 s, 1 500)", () => {
+    expect(ENDGAME_LIMITS.Turn).toEqual({ budgetMs: 30000, maxIter: 1000, firstResultMs: 5000 });
     expect(ENDGAME_LIMITS.River).toEqual({ budgetMs: 3000, maxIter: 1500, firstResultMs: Infinity });
   });
 

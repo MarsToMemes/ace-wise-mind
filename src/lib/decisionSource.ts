@@ -58,6 +58,8 @@ export interface SolverInfo {
   ms: number;
   /** Premier résultat, le calcul continue. */
   partial: boolean;
+  /** Précision visée atteinte (exploitabilité ≤ TARGET_PCT) ; sinon résultat non convergé, jamais présenté comme final. */
+  converged: boolean;
   players: number;
 }
 
