@@ -1389,3 +1389,26 @@ irréaliste). Le calcul se fait déjà hors du fil principal (Web Workers, D41).
 
 **Tests.** `src/test/convergence.test.tsx` (3) : convergé → final ; fini sans précision → « non convergé », indicatif ;
 premier résultat → partiel. Avant : 3 échecs sur 3 ; après : 3 / 3. `endgameParallel.test.ts` : nouveau seuil.
+
+## D59 — Qualité du solveur de fin de main, mesurée (S5) · mesure · 2026-11-30
+
+**Jeux à solution connue** (banc B1, rapport 2026-11-30-1205) : 5 / 5 convergent. Kuhn joué par le solveur de fin de
+main du site (DCFR) et deux rivers polarisées : exploitabilité exacte qui baisse et égale à celle que mesure le site ;
+Kuhn et Leduc par le CFR générique du site (CFR+) : valeur de Kuhn −0,0556 retrouvée. Leduc n'est pas jouable par le
+solveur de fin de main (fait pour le hold'em), seulement par le CFR générique : limite écrite.
+
+**Sur les spots réalistes du corpus S2** (rapport `…-s4-ordinateur-8-ouvriers`, 228 spots, entrées exactes de la page) :
+exploitabilité mesurée par le solveur — turn p50 0,24, p90 0,29, p99 0,30, max 0,30 % du pot ; river p50 0,20, p90
+0,28, p99 0,30, max 0,30. **Recalcul indépendant** de la meilleure réponse (`tests-solveur/oracle/hu.ts`, code séparé,
+même arbre, mêmes stratégies) sur 118 spots (110 river, 8 turn) : aucun écart à 0,001 point de % du pot près.
+**Convergence** (p50) : turn 2,82 % à 50 itérations, 1,07 % à 100, 0,34 % à 200, 0,08 % à 400 ; river 0,46 % à 50,
+0,12 % à 100, 0,02 % à 400, 0,00 % à 1 500. **Cohérence** : fréquences de ta main qui somment à 1 et EV finies, 228 / 228.
+
+**Ce que le solveur apporte** : sur les mêmes spots, l'action du conseiller à règles perd en moyenne **2,17 ± 0,95 bb**
+(9,4 ± 3,9 % du pot) par rapport à la meilleure action de la solution (turn 1,26 ± 0,63 bb ; river 2,58 ± 1,34 bb) ; il
+choisit la meilleure action dans 56,6 % des cas. Sur téléphone émulé (solutions moins convergées à la turn) : turn
+1,09 ± 0,72 bb.
+
+**Limites.** Une faible exploitabilité dans un arbre de mises limité ne prouve pas que chaque fréquence est le GTO du jeu
+complet. La perte du conseiller est mesurée dans l'arbre et avec les ranges du solveur : un écart à cette solution, pas
+une perte contre un adversaire réel. Une erreur de range de la page se répercute dans la solution.
