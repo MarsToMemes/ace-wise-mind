@@ -21,6 +21,8 @@ import { decisionLogJson } from "@/lib/decisionLog";
 export type EndgameView = EndgameState & { note: string | null; guard?: string | null;
   /** Pourquoi le solveur ne produit pas (ou pas encore) la décision : code posé là où il s'arrête (S1). */
   skip?: SkipCode | null;
+  /** Résultat du solveur obtenu avec une entrée approchée (ex. ta range des règles de ligne) : l'écart, écrit (S3a). */
+  approx?: string | null;
   /** Solveur multiway en cours : précision de la meilleure stratégie (% du pot) et temps écoulé (étape A3). */
   live?: { pct: number; seconds: number } | null };
 

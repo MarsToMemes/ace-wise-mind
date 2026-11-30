@@ -1290,3 +1290,26 @@ donc presque toujours le conseiller.
 pas d'export de l'historique dans le site). Les temps machine libre et sur téléphone (S4). La qualité des solutions
 (S5). Dans ce corpus, ta main n'est dans ta vraie range que dans 33 % des spots, parce que les actions postflop y sont
 tirées au hasard au lieu de suivre le conseil (la page approche alors ta range) : en jeu réel, bien plus souvent.
+
+## D54 — Le solveur ne attend plus ta vraie range (S3a) · retenu · 2026-11-30
+
+**Constat (S2).** Avant de partir, le solveur attendait le calcul de ta vraie range : médiane 7 à 11 s, jusqu'à 32 s
+sur Mac chargé ; la page affichait le conseiller à règles pendant tout ce temps.
+
+**Choix.** Deux calculs du solveur : un premier, lancé tout de suite avec ta range des règles de ligne, et le principal,
+avec ta vraie range dès qu'elle est prête (`lib/endgamePick.ts`, `pages/Index.tsx`). Tant que le principal n'a pas de
+résultat, la décision lit le premier, étiquetée « Approximation » avec l'écart écrit (« premier calcul avec ta range des
+règles de ligne… ») et le code `ATTENTE_VRAIE_RANGE` puis `CALCUL_EN_COURS` ; jamais présentée comme la solution. Le
+premier calcul est gardé tant que le principal n'a rien, et arrêté s'il n'a lui-même rien quand le principal démarre
+(pas deux calculs lourds en même temps).
+
+**Mesuré dans la page (site local, Mac libre).** River : solveur approché à 0,8 s, solveur avec ta vraie range à 3,7 s
+(avant : conseiller jusqu'à la fin du calcul de ta vraie range). Turn : ta vraie range prête à 1,8 s, avant le premier
+calcul ; c'est alors le temps du solveur lui-même qui domine (premier résultat à 17,8 s, réglé à 15 s) : traité en S4.
+
+**Écartés.** Ne plus utiliser ta vraie range (on perdrait D47). Afficher le premier calcul comme la solution (faux).
+Faire tourner les deux calculs jusqu'au bout (deux fois plus de calcul à la turn).
+
+**Tests.** `src/test/earlySolve.test.ts` (4) : premier résultat → Approximation avec l'écart ; résultat principal →
+Solveur CFR ; principal en cours → le premier reste ; aucun résultat → conseiller avec la raison. Avant : 2 échecs sur
+4 ; après : 4 / 4 ; suite complète 712 / 712.

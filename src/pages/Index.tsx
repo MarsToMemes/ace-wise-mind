@@ -60,6 +60,7 @@ import { verdictOf } from "@/lib/verdict";
 import { spotSummary } from "@/lib/spotSummary";
 import { recordDecision } from "@/lib/decisionLog";
 import { solverSkipOf } from "@/lib/decisionSource";
+import { pickEndgameView } from "@/lib/endgamePick";
 import { SolverSpotsPanel } from "@/components/SolverSpotsPanel";
 import { SolverAdviceBox } from "@/components/SolverAdviceBox";
 import { ShowdownPanel } from "@/components/ShowdownPanel";
@@ -100,6 +101,14 @@ import type { VoiceResult, VoiceTable } from "@/lib/voiceInput";
 type PickMode = "hole" | "flop" | "turn" | "river";
 type Street = "Preflop" | "Flop" | "Turn" | "River";
 type AnalyzerMode = "cash" | "tournament";
+
+/** Clé d'une entrée du solveur de fin de main (la même situation n'est pas recalculée). */
+function endgameKeyOf(e: Omit<EndgameInput, "onProgress"> | null | undefined): string {
+  if (!e) return "";
+  let h = 0;
+  for (const r of e.ranges) for (const c of r) { const str = c.cards[0] + c.cards[1] + c.w.toFixed(3); for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; }
+  return JSON.stringify([e.street, e.board, e.startPot, e.stack, e.hero, e.heroCards, e.path, e.rake, h]);
+}
 
 const Index = () => {
   const { t, lang } = useI18n();
@@ -445,14 +454,17 @@ const Index = () => {
     : selfRange.status === "done" && selfRange.result
       ? `ta range : ${selfRange.result.nodes} décision${selfRange.result.nodes > 1 ? "s" : ""} passée${selfRange.result.nodes > 1 ? "s" : ""} rejouée${selfRange.result.nodes > 1 ? "s" : ""}${selfRange.result.solverNodes ? `, dont ${selfRange.result.solverNodes} avec le solveur` : ""} (${selfRange.result.range.length} mains)${selfRange.result.heroInRange ? "" : " · tu as joué autrement que le conseil : range approchée"}`
       : null;
-  const endgameKey = useMemo(() => {
-    const e = postflopCtx?.endgame;
-    if (!e) return "";
-    let h = 0;
-    for (const r of e.ranges) for (const c of r) { const str = c.cards[0] + c.cards[1] + c.w.toFixed(3); for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; }
-    return JSON.stringify([e.street, e.board, e.startPot, e.stack, e.hero, e.heroCards, e.path, e.rake, h]);
-  }, [postflopCtx]);
+  const endgameKey = useMemo(() => endgameKeyOf(postflopCtx?.endgame), [postflopCtx]);
   const endgame = useEndgameSolve(postflopCtx?.endgame ?? null, endgameKey);
+  // S3a (D54) : premier calcul du solveur lancé tout de suite avec ta range des règles de ligne, sans attendre ta vraie
+  // range ; gardé tant que le calcul principal (ta vraie range) n'a pas de résultat ; arrêté s'il n'a rien quand le
+  // principal démarre (pas deux calculs lourds en même temps)
+  const earlyCtx = useMemo(() => (pastNodes?.length ? postflopContext({ ...pfInput, skipEndgame: false }) : null), [pfInput, pastNodes]);
+  const earlyHad = useRef(false);
+  const earlyInput = pastNodes?.length && !endgame.result && (!selfDone || earlyHad.current) ? earlyCtx?.endgame ?? null : null;
+  const earlyKey = useMemo(() => endgameKeyOf(earlyInput), [earlyInput]);
+  const earlyEndgame = useEndgameSolve(earlyInput, earlyKey);
+  earlyHad.current = !!earlyEndgame.result;
   // retient la stratégie du solveur pour toute ta range à ce nœud : rejouer cette décision plus tard (D47, étape 3c)
   useEffect(() => {
     if (endgame.status === "done" && endgame.result?.heroActions && (currentStreet === "Turn" || currentStreet === "River"))
@@ -890,8 +902,9 @@ const Index = () => {
           skip: multiway.status === "rough" ? "MULTIWAY_IMPRECIS" : multiway.status === "error" ? "ERREUR_CALCUL"
             : solverSkipOf({ contextSkip: postflopCtx?.endgameSkip, requested: true, status: multiway.status, hasResult: multiway.status === "done" }),
         }
-        : { ...endgame, note: postflopCtx?.endgameNote ?? null, guard: endgameGuard,
-          skip: solverSkipOf({ contextSkip: postflopCtx?.endgameSkip, requested: !!postflopCtx?.endgame, status: endgame.status, calcSkip: endgame.skip, hasResult: !!endgame.result }) };
+        : pickEndgameView({ ...endgame, note: postflopCtx?.endgameNote ?? null, guard: endgameGuard,
+          skip: solverSkipOf({ contextSkip: postflopCtx?.endgameSkip, requested: !!postflopCtx?.endgame, status: endgame.status, calcSkip: endgame.skip, hasResult: !!endgame.result }) },
+        earlyInput ? { ...earlyEndgame, note: null } : null);
   // la décision synthétique, calculée une fois, et sa fiche commune : tous les panneaux lisent les mêmes action, taille,
   // équité et seuil (audit, bug 3, docs/DECISIONS.md D51)
   const verdict = verdictOf({ street: currentStreet, engine, polar: polarization, pot: dynamicPot, toCall: userToCall, stack: effLeft,

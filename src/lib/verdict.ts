@@ -96,7 +96,9 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     ];
   } else if ((street === "Turn" || street === "River") && (endgame?.status === "done" || endgame?.status === "running") && endgame.result && !endgame.guard) {
     const r = endgame.result;
-    eng = "Solveur CFR";
+    // résultat du solveur sur une entrée approchée (S3a) : approximation, jamais présentée comme la solution
+    eng = endgame.approx ? "Approximation" : "Solveur CFR";
+    if (endgame.approx) skip = endgame.skip ?? "ATTENTE_VRAIE_RANGE";
     solverInfo = { tree: r.tree ?? (r.players && r.players > 2 ? "arbre multiway du spot" : "arbre du site"), iterations: r.iterations,
       exploitPct: r.exploitPct, ms: r.ms, partial: endgame.status === "running", players: r.players ?? 2 };
     // multiway : la plus rentable si le calcul n'a pas fini de régler ta main (D32)
@@ -120,6 +122,7 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
       `Toute ta range ici : ${r.range.filter(l => l.freq >= 0.02).map(l => `${l.label.replace(/ = .*/, "")} ${Math.round(l.freq * 100)} %${l.with.length ? ` (${l.with.join(", ")})` : ""}`).join(" · ")}.`,
     ];
     if (pick?.note) reasons.unshift(pick.note);
+    if (endgame.approx) { reasons.unshift(endgame.approx); source = `${source} · approché`; }
     if (guardCall && defense) reasons.unshift(`Garde-fou : le solveur se couche ici avec les ranges qu'il prête à l'adversaire. ${defenseText(defense)}`);
     if (pick?.close) reasons.push(pick.close);
     if (!r.heroInRange) reasons.push("Ta main n'est presque jamais dans ta range ici : le résultat est indicatif.");
