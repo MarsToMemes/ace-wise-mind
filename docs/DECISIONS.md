@@ -1449,7 +1449,7 @@ La stratégie (rôle de la main, actions) n'est pas changée : la changer demand
 **Tests.** `src/test/nutsWording.test.ts` (4) : quinte flush royale, brelan max battu par une couleur possible, couleur
 max sans quinte flush possible, brelan max sur board sec. Avant (fonction vide) : 3 échecs sur 4 ; après : 4 / 4.
 
-## D62 — Pas de défense minimale face à une relance à tapis par-dessus ta mise · codé, mesure au banc en attente · 2026-11-30
+## D62 — Pas de défense minimale face à une relance à tapis par-dessus ta mise · retenu · 2026-11-30
 
 **Constat (tes mains du 30 nov.).** K♦9♠ en BB, board K♠8♥2♠3♦Q♣ : tu mises 19,5 à la river, UTG relance à tapis
 (il avait K♥Q♥). Pendant le calcul de ta vraie range, la défense minimale (D46), avec la range des règles de ligne,
@@ -1468,5 +1468,13 @@ il fait tapis), rien ne change.
 **Tests.** `src/test/raiseJamDefense.test.ts` : ta main K9 → FOLD avec la raison écrite ; même ligne avec un brelan →
 CALL ; tu checkes et il fait tapis → défense minimale inchangée. Avant : 1 échec sur 3 (K9 : CALL) ; après : 3 / 3.
 
-**À mesurer avant d'intégrer** : exploiteur B3 (qui peut relancer à tapis avec n'importe quoi par-dessus les mises du
-site) et matchs B4 contre la version précédente et le profil « serré ».
+**Banc** (rapport 2026-11-30-1256, graine 20261125, simulation de nuit en pause). Exploiteur B3 contre le site, 400
+donnes : **+360,7 ± 118,1** bb/100 (avant D62, D48 : +353,2 ± 110,6) — l'exploiteur, qui peut relancer à tapis avec
+n'importe quoi par-dessus les mises du site, ne gagne pas plus : écart dans la marge. B4 (1 000 donnes, places échangées,
+corrigé de la chance) : contre la version d'avant (bb40506) **−6,0 ± 17,8** ; contre le profil « serré » **+32,8 ± 56,2** :
+pas de différence démontrée (la situation est rare dans ces parties). Contrôles : B1 5 / 5, A1 28 / 28, A2 2 000 mains
+sans écart moteur, page ni conseil, A3 12 / 12, A4 16 / 16 et 8 / 8, exploiteur 24 / 24 et 32 / 32.
+
+**Lecture.** Pas de coût mesurable contre l'exploiteur ; pas de gain mesurable au banc non plus (trop peu de relances à
+tapis sur la mise du site pour le mesurer) ; le cas réel est corrigé. Limite : le profil « serré » est une caricature ;
+un adversaire réel qui relancerait à tapis en bluff plus souvent qu'à l'équilibre te ferait coucher trop souvent ici.
