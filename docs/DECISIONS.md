@@ -1448,3 +1448,25 @@ La stratégie (rôle de la main, actions) n'est pas changée : la changer demand
 
 **Tests.** `src/test/nutsWording.test.ts` (4) : quinte flush royale, brelan max battu par une couleur possible, couleur
 max sans quinte flush possible, brelan max sur board sec. Avant (fonction vide) : 3 échecs sur 4 ; après : 4 / 4.
+
+## D62 — Pas de défense minimale face à une relance à tapis par-dessus ta mise · codé, mesure au banc en attente · 2026-11-30
+
+**Constat (tes mains du 30 nov.).** K♦9♠ en BB, board K♠8♥2♠3♦Q♣ : tu mises 19,5 à la river, UTG relance à tapis
+(il avait K♥Q♥). Pendant le calcul de ta vraie range, la défense minimale (D46), avec la range des règles de ligne,
+disait CALL (« défendre 69 % ; ta main au 75e centile ») alors que K9 avait 0 % contre les 20 % les plus forts de sa
+range ; le solveur disait FOLD (100 % avec ta vraie range, 71 % avec la range des règles de ligne), mais le garde-fou
+D46 transformait ce FOLD en CALL. Cause de fond : la défense minimale suppose un adversaire qui bluffe à la fréquence
+d'équilibre (réglée contre l'exploiteur du banc) ; une relance à tapis par-dessus ta mise, en jeu réel, est presque
+toujours une main forte.
+
+**Choix (option retenue par Remi : « pas sur les relances »).** Quand tu as misé ou relancé sur la street et que
+l'adversaire relance à tapis, la défense minimale ne s'applique pas : tu paies seulement si ta main reste rentable
+contre les 20 % les plus forts de sa range de départ (D48). Le garde-fou du solveur et le rejeu de ta vraie range
+suivent la même règle (ils lisent `defense.call`). Face à un tapis qui n'est pas une relance sur ta mise (tu checkes,
+il fait tapis), rien ne change.
+
+**Tests.** `src/test/raiseJamDefense.test.ts` : ta main K9 → FOLD avec la raison écrite ; même ligne avec un brelan →
+CALL ; tu checkes et il fait tapis → défense minimale inchangée. Avant : 1 échec sur 3 (K9 : CALL) ; après : 3 / 3.
+
+**À mesurer avant d'intégrer** : exploiteur B3 (qui peut relancer à tapis avec n'importe quoi par-dessus les mises du
+site) et matchs B4 contre la version précédente et le profil « serré ».

@@ -47,6 +47,8 @@ export interface PostflopInput {
   canRaise?: boolean;
   /** As-tu checké sur cette street ? Une relance n'est un « check-raise » qu'après ton check. */
   heroCheckedThisStreet?: boolean;
+  /** Tu as misé ou relancé sur cette street (un tapis à payer est alors une relance par-dessus ta mise, D62). */
+  heroBetThisStreet?: boolean;
   /** Mise la plus haute de la street (montant « à ») : base de la relance conseillée. Absent : le montant à payer. */
   betLevel?: number;
   /** Relance minimale (montant « à ») d'après le moteur de règles. */
@@ -133,7 +135,7 @@ export function advisePostflop(inp: PostflopInput): PostflopAdvice {
     reasons.push(`Ton équité ${nOpp > 1 ? `contre les ${nOpp} adversaires` : "contre sa range"} : ${stats.handEquity} % ; il te faut ${reqPct} % pour payer.`);
     // face à un tapis en tête-à-tête (payer clôt les enchères) : défense minimale, quelle que soit la range prêtée (D46)
     if (isTerminalCall({ toCallBB, heroStackBB, canRaise: inp.canRaise, opponents: inp.opponents })) {
-      const defense = allInDefense(hole, inp.heroRange, board, potBB, toCallBB, inp.villainStart);
+      const defense = allInDefense(hole, inp.heroRange, board, potBB, toCallBB, inp.villainStart, { floor: !inp.heroBetThisStreet });
       // la défense minimale d'abord ; l'équité contre la range prêtée n'est qu'une information (elle n'est pas suivie ici)
       reasons.length = 0;
       reasons.push(defenseText(defense));

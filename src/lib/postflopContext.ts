@@ -148,6 +148,7 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
       heroInPosition: !heroFirst, heroIsPfr, potBB: dynamicPot, toCallBB: userToCall, heroStackBB: effLeft,
       canRaise: stakes?.canRaise, betLevel: currentBet, minRaiseTo, heroCheckedThisStreet: actionHistory.some(a => a.street === currentStreet && a.seatIdx === userIdx && a.type === "Check")
         && !actionHistory.some(a => a.street === currentStreet && a.seatIdx === userIdx && (a.type === "Bet" || a.type === "Raise")),
+      heroBetThisStreet: actionHistory.some(a => a.street === currentStreet && a.seatIdx === userIdx && (a.type === "Bet" || a.type === "Raise")),
       opponents: exploit.realOpponents,
       otherRanges,
       prevVillain: prev ? villainLine.find(e => e.street === prev)?.act : undefined,
