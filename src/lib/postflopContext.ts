@@ -168,7 +168,15 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     if (!inp.skipEndgame && lateStreet) {
       const curActs = actionHistory.filter(a => a.street === currentStreet && a.type !== "Fold");
       const others = curActs.some(a => a.seatIdx !== userIdx && a.seatIdx !== vSeat);
-      if (exploit.realOpponents !== 1 || vSeat < 0 || others) {
+      // S6b (D58) : la main rejouée (couchés compris, bouton « Couché » de la table aussi) n'a plus que deux joueurs →
+      // tête-à-tête, même si le compte de la page en voit plus
+      const route0 = exploit.realOpponents !== 1 && vSeat >= 0 && !others ? multiwayRoute({
+        street: currentStreet, live: { ...liveHand, stacks: liveHand.stacks.length === tableSize ? liveHand.stacks : Array(tableSize).fill(effStack) },
+        positions: positions.map((_, i) => posOf(i)), game: analyzerMode === "cash" ? getSolverBaseGame() : null,
+        effStack, rake: analyzerMode === "cash" ? CASH_RAKE : null,
+      }) : null;
+      const headsUp = vSeat >= 0 && !others && (exploit.realOpponents === 1 || route0?.kind === "headsup");
+      if (!headsUp) {
         endgameNote = "Solveur de fin de main : seulement en tête-à-tête (pot à 3 ou plus : conseil maison).";
         // pot à 3 ou plus : solveur multiway exact à la river à 3 joueurs (D29), sinon conseil maison avec la raison
         const route = multiwayRoute({

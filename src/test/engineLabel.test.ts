@@ -127,10 +127,11 @@ describe("codes posés par le contexte de la page (S1)", () => {
     const c = postflopContext({ ...inp, exploit: { ...inp.exploit, realOpponents: 3 } } as never)!;
     expect([c.endgame, c.multiway, c.endgameSkip]).toEqual([null, null, "MULTIWAY"]);
   });
-  it("la page compte 2 adversaires, la main rejouée un seul → COMPTE_JOUEURS_DIVERGE", () => {
+  it("la page compte 2 adversaires, la main rejouée un seul → tête-à-tête : le solveur part (S6b, D58 ; avant : COMPTE_JOUEURS_DIVERGE)", () => {
     const inp = pageInput(HU, TURN);
     const c = postflopContext({ ...inp, exploit: { ...inp.exploit, realOpponents: 2 } } as never)!;
-    expect([c.endgame, c.endgameSkip]).toEqual([null, "COMPTE_JOUEURS_DIVERGE"]);
+    expect(c.endgame).not.toBeNull();
+    expect(c.endgameSkip).toBeNull();
   });
   it("un seul adversaire compté mais aucun identifié (aucune action adverse saisie) → PAS_D_ADVERSAIRE", () => {
     const inp = pageInput(HU, TURN);

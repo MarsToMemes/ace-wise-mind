@@ -1412,3 +1412,27 @@ choisit la meilleure action dans 56,6 % des cas. Sur téléphone émulé (soluti
 **Limites.** Une faible exploitabilité dans un arbre de mises limité ne prouve pas que chaque fréquence est le GTO du jeu
 complet. La perte du conseiller est mesurée dans l'arbre et avec les ranges du solveur : un écart à cette solution, pas
 une perte contre un adversaire réel. Une erreur de range de la page se répercute dans la solution.
+
+## D60 — Multiway : du multiway au tête-à-tête quand il ne reste que deux joueurs ; ce qui est réaliste au-delà (S6) · retenu · 2026-11-30
+
+**(a) Étiquetage.** Depuis S1 (D52), toute décision multiway sans solution est « Conseiller à règles · conseil
+indicatif » avec le code `MULTIWAY` ; le solveur multiway exact (river à 3 joueurs, D29) et la turn « turn seule »
+(D30-D32) sont étiquetés « Solveur CFR (multiway, N joueurs, sans garantie d'équilibre) ». Aucune mention d'un jeu
+« quasi parfait » en multiway.
+
+**(b) Retour au tête-à-tête (codé).** Quand la main rejouée (couchés compris, bouton « Couché » de la table aussi) n'a
+plus que deux joueurs, le solveur tête-à-tête part avec les ranges de la ligne de chacun, même si le compte de la page
+voyait plus d'adversaires (`postflopContext.ts`) ; avant, la page restait sur le conseiller (`COMPTE_JOUEURS_DIVERGE`).
+Tests : `src/test/multiwayToHeadsUp.test.ts` (avant 1 échec sur 2, après 2 / 2) ; le test S1 de ce cas décrit le
+nouveau comportement.
+
+**(c) Arbre à 3 joueurs calculé hors ligne : chiffré, pas construit.** Mesures déjà faites (D30) : le jeu exact turn +
+river à 3 joueurs ne tient pas dans un navigateur (1,6 à 5 Go, 80 à 260 s par itération complète) ; hors ligne, une
+seule turn à 1-2 tailles demanderait des heures par spot, pour une poignée de spots seulement (boards × lignes × ranges).
+Évaluation possible seulement par parties simulées avec intervalles de confiance (banc B5), jamais par une preuve
+d'optimalité : il n'existe pas d'équilibre garanti ni de mesure d'exploitabilité utilisable à 3 joueurs et plus.
+Couverture attendue : à mesurer sur tes vraies mains (journal des décisions, D52) — l'export « À calculer » du 30 nov.
+donne 4 mains multiway à la turn ou à la river pour 28 mains arrivées au flop.
+
+**(d) Biais du conseiller multiway.** Le tirage des mains adverses était déjà corrigé (D38 : équité multiway sans biais,
+banc A4 16 / 16 et 8 / 8). La confusion « haut de range » / « nuts » est corrigée dans le texte : D61.
