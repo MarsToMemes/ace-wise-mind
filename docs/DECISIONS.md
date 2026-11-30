@@ -1313,3 +1313,16 @@ Faire tourner les deux calculs jusqu'au bout (deux fois plus de calcul à la tur
 **Tests.** `src/test/earlySolve.test.ts` (4) : premier résultat → Approximation avec l'écart ; résultat principal →
 Solveur CFR ; principal en cours → le premier reste ; aucun résultat → conseiller avec la raison. Avant : 2 échecs sur
 4 ; après : 4 / 4 ; suite complète 712 / 712.
+
+## D55 — L'adversaire du solveur n'est jamais un joueur couché (S3b) · retenu · 2026-11-30
+
+**Constat (S2, D53).** 4,8 % des spots tête-à-tête ne déclenchaient pas le solveur (`AUTRES_JOUEURS_ACTIFS`), tous
+quand l'adversaire n'avait jamais misé ni relancé : la page le cherchait parmi « le premier joueur qui a agi » sans écarter
+ceux qui s'étaient couchés par une action, prenait par exemple UTG couché au préflop, et voyait l'adversaire réel agir
+comme « un autre joueur ».
+
+**Choix.** `postflopContext.ts` écarte les joueurs couchés (action « fold » ou bouton « Couché ») de toute la recherche
+de l'adversaire : adversaire de la fiche joueur, dernier à avoir misé, premier encore en jeu.
+
+**Tests.** `src/test/villainSeat.test.ts` : BB qui paie puis checke (river et turn), relanceur préflop qui se couche
+ensuite. Avant : 3 échecs sur 3 ; après : 3 / 3. Corpus S2 rejoué : voir D56.

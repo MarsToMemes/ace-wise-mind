@@ -57,15 +57,19 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     if (currentStreet === "Preflop" || hole.length < 2 || board.length < 3) return null;
     const posOf = (seat: number) => (seat >= 0 ? positions[seat] ?? "" : "");
     const heroPos = posOf(userIdx) || position;
-    // adversaire principal : celui de l'exploit, sinon le dernier à avoir misé, sinon le premier encore en jeu
-    let vSeat = exploit.villainSeat ?? -1;
+    // adversaire principal : celui de l'exploit, sinon le dernier à avoir misé, sinon le premier encore en jeu ; jamais un
+    // joueur couché (par une action ou par le bouton « Couché ») — S3b, D55 : sinon un adversaire qui n'a jamais misé était
+    // remplacé par un joueur couché, et le solveur ne partait pas (AUTRES_JOUEURS_ACTIFS)
+    const gone = new Set<number>(actionHistory.filter(a => a.type === "Fold").map(a => a.seatIdx));
+    folded.forEach((f, k) => { if (f) gone.add(k); });
+    let vSeat = exploit.villainSeat != null && !gone.has(exploit.villainSeat) ? exploit.villainSeat : -1;
     if (vSeat < 0) {
       for (let i = actionHistory.length - 1; i >= 0; i--) {
         const a = actionHistory[i];
-        if (a.seatIdx !== userIdx && (a.type === "Bet" || a.type === "Raise")) { vSeat = a.seatIdx; break; }
+        if (a.seatIdx !== userIdx && !gone.has(a.seatIdx) && (a.type === "Bet" || a.type === "Raise")) { vSeat = a.seatIdx; break; }
       }
     }
-    if (vSeat < 0) vSeat = actionHistory.find(a => a.seatIdx !== userIdx && !folded[a.seatIdx])?.seatIdx ?? -1;
+    if (vSeat < 0) vSeat = actionHistory.find(a => a.seatIdx !== userIdx && !gone.has(a.seatIdx))?.seatIdx ?? -1;
     const villainPos = vSeat >= 0 ? posOf(vSeat) || "BB" : heroPos === "BB" ? "BTN" : "BB";
     // qui a relancé préflop, et quel type de pot
     const pre = actionHistory.filter(a => a.street === "Preflop");
