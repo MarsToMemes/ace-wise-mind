@@ -4,7 +4,8 @@
 // le rôle de la main, les raisons et le plan. Ce n'est pas un solveur postflop.
 
 import { rakeOf, type RakeRule } from "@/core/rake";
-import { Combo } from "@/engines/rangeVsRange";
+import { Combo, FULL_DECK } from "@/engines/rangeVsRange";
+import { rank7 } from "@/engines/handEval7";
 import { allInDefense, isTerminalCall, defenseText, type AllInDefense } from "@/engines/allInDefense";
 import { PostStreet, LineAct, rangeAdvantage, handPercentile, handEquityMulti, scaleEqThreshold, relStrength } from "@/engines/postflopRanges";
 import { detectDraws } from "@/lib/pokerEngine";
@@ -256,7 +257,8 @@ export function advisePostflop(inp: PostflopInput): PostflopAdvice {
       // les nuts ne se contentent pas de payer : contre un joueur qui mise peu, mise toi-même ; sinon check pour relancer
       const lead = sizeOf(street === "River" ? 75 : 66, potBB, heroStackBB);
       const label = lead.allIn ? `Tapis ${lead.sizeBB} BB` : `Mise ${lead.pct} % = ${lead.sizeBB} BB`;
-      reasons.push("Tu as les nuts : un simple check-call laisserait de la value. Mise toi-même : un joueur qui ne mise pas souvent ne fera pas grossir le pot pour toi.");
+      // « haut de ta range » n'est pas « les nuts » (S6d, D59) : la formule ne dit « les nuts » que si rien ne te bat
+      reasons.push(`${isBoardNuts(hole, board) ? "Tu as les nuts" : `Ta main est dans le haut de ta range (${Math.round(percentile * 100)}e centile), sans être les nuts`} : un simple check-call laisserait de la value. Mise toi-même : un joueur qui ne mise pas souvent ne fera pas grossir le pot pour toi.`);
       plan.push(lead.allIn ? "Tu es engagé : tapis." : "S'il relance : tapis.");
       plan.push("Si tu choisis de checker : s'il mise, relance (check-raise ≈ 3× sa mise), ne te contente pas de payer.");
       return { ...mk("bet", lead.allIn ? "TAPIS" : "MISE", label, 65, [{ label, pct: 65 }, { label: "Check (check-raise)", pct: 35 }]), sizePct: lead.pct, sizeBB: lead.sizeBB, allIn: lead.allIn };
@@ -314,4 +316,13 @@ export function advisePostflop(inp: PostflopInput): PostflopAdvice {
   }
   reasons.push("Pas de main et peu de raison de bluffer ici : abandonne ce pot.");
   return mk("check", "CHECK", "Check (abandonne si il mise)", 100 - r5(bluff), [{ label: "Check", pct: 100 - r5(bluff) }, { label: `${betLabel} (bluff)`, pct: r5(bluff) }]);
+}
+
+/** Les nuts au sens strict (S6d, D59) : aucune autre main de deux cartes ne bat la tienne sur ce board. */
+export function isBoardNuts(hole: string[], board: string[]): boolean {
+  const used = new Set([...hole, ...board]);
+  const rest = FULL_DECK.filter(c => !used.has(c));
+  const mine = rank7([...hole, ...board]);
+  for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) if (rank7([rest[i], rest[j], ...board]) > mine) return false;
+  return true;
 }

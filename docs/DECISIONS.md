@@ -1436,3 +1436,15 @@ donne 4 mains multiway à la turn ou à la river pour 28 mains arrivées au flop
 
 **(d) Biais du conseiller multiway.** Le tirage des mains adverses était déjà corrigé (D38 : équité multiway sans biais,
 banc A4 16 / 16 et 8 / 8). La confusion « haut de range » / « nuts » est corrigée dans le texte : D61.
+
+## D61 — « Haut de ta range » n'est pas « les nuts » (S6d) · retenu · 2026-11-30
+
+**Constat.** Le conseiller classe « nuts » toute main du haut de ta range (93e centile et plus, main forte) et
+expliquait « Tu as les nuts » — faux en particulier en multiway, où le haut de ta range est souvent battu.
+
+**Choix.** Le texte ne dit « Tu as les nuts » que si aucune autre main de deux cartes ne bat la tienne sur ce board
+(`isBoardNuts`, `postflopAdvisor.ts`) ; sinon « Ta main est dans le haut de ta range (Xe centile), sans être les nuts ».
+La stratégie (rôle de la main, actions) n'est pas changée : la changer demanderait une mesure au banc multiway (B5).
+
+**Tests.** `src/test/nutsWording.test.ts` (4) : quinte flush royale, brelan max battu par une couleur possible, couleur
+max sans quinte flush possible, brelan max sur board sec. Avant (fonction vide) : 3 échecs sur 4 ; après : 4 / 4.
