@@ -118,3 +118,8 @@ export function summarizeLine(h: HandSnapshot): string {
   flush();
   return parts.join(" | ");
 }
+
+/** L'historique en JSON (export sur un clic) : toutes les mains gardées dans ce navigateur, telles qu'enregistrées. */
+export function exportHands(): string {
+  return JSON.stringify({ version: 1, exportedAt: Date.now(), hands: loadHands() }, null, 1);
+}

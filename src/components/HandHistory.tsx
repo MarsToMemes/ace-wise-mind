@@ -3,7 +3,7 @@ import { Download, History, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SUIT_SYMBOLS, parseCard } from "@/lib/pokerEngine";
-import { HISTORY_EVENT, clearHands, deleteHand, loadHands, summarizeLine, type SavedHand } from "@/lib/handHistory";
+import { exportHands, HISTORY_EVENT, clearHands, deleteHand, loadHands, summarizeLine, type SavedHand } from "@/lib/handHistory";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GAPS_EVENT, clearGaps, exportGaps, loadGaps, type GapEntry } from "@/lib/gapLog";
@@ -57,11 +57,11 @@ function useGaps() {
   return gaps;
 }
 
-function download(text: string) {
+function download(text: string, name = "a-calculer") {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `ace-analyst-a-calculer-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `ace-analyst-${name}-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
@@ -212,7 +212,10 @@ export function HandHistory({ onReview }: { onReview: (h: SavedHand) => void }) 
             )}
 
             {hands.length > 0 && (
-              <div className="border-t border-border/50 px-5 py-3">
+              <div className="flex items-center justify-between gap-2 border-t border-border/50 px-5 py-3">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => download(exportHands(), "mains")}>
+                  <Download className="h-3.5 w-3.5" /> Exporter les mains
+                </Button>
                 <Button variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-destructive"
                   onClick={() => { if (window.confirm(`Effacer les ${hands.length} mains de l'historique ? C'est définitif.`)) clearHands(); }}>
                   Tout effacer
