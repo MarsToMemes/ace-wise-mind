@@ -1263,3 +1263,30 @@ décision hors solveur sans code ; le solveur y est préparé pour de vrai mais 
 Avant : 25 échecs sur 27 (tests écrits avant le code) ; après : 33 / 33. Suite complète 707 / 708 : l'échec restant
 (`endgame.test.ts`, petite turn, délai de 5 s dépassé à 6,4 s) vient de la charge du Mac pendant la simulation ; le moteur
 de calcul qu'il teste n'a pas été modifié, à relancer machine libre.
+
+## D53 — Taux de déclenchement du solveur tête-à-tête, mesuré (S2, aucune correction) · mesure · 2026-11-30
+
+**Corpus** (`tests-solveur/s2/corpus.ts`, rapport `tests-solveur/rapports/20261130-…-s2-declenchement-fusion.md`). 1 204
+spots tête-à-tête retenus (520 turn, 684 river ; 10 graines) : lignes préflop de la bibliothèque cash 100 bb tirées selon
+leur fréquence (60 lignes : ouvertures payées, 3-bets, 4-bets, limps), ta main tirée dans ta range de la ligne, flops
+secs, mouillés, appariés, monochromes à parts égales, mises de 33, 50, 75, 100 % et tapis, toi en position ou non. Chaque
+spot passe par les fonctions de la page (siteView, ta vraie range rejouée, postflopContext) puis par la préparation du
+solveur (arbre, ranges, nœud où tu joues). 19 spots générés sans décision possible (les deux joueurs déjà à tapis) sont
+exclus : artefact du générateur.
+
+**Résultat.** Le solveur part sur **95,2 %** des spots (turn 94,6 %, river 95,6 %). Une seule cause pour les 4,8 %
+restants : `AUTRES_JOUEURS_ACTIFS` (58 spots), toujours quand l'adversaire n'a jamais misé ni relancé de la main ; la page
+le cherche alors parmi « le premier joueur qui a agi » sans écarter ceux qui se sont couchés par une action, prend par
+exemple UTG couché, et croit qu'un autre joueur agit (en position quand personne n'a misé : 77 % seulement). Textures :
+94,4 à 96,3 % ; face à une mise : 100 %.
+
+**Le temps, cause principale probable du 1 sur 219 en direct.** Avant de partir, le solveur attend ta vraie range
+(tes décisions passées rejouées) : p50 7,3 s, p90 16,5 s, p99 26,6 s à la turn ; p50 10,6 s, p90 22,0 s, p99 31,9 s à
+la river (Mac chargé : majoré). Pendant ce temps la page affiche le conseiller à règles ; s'y ajoute le calcul du
+solveur (river 3 s au plus, turn premier résultat jusqu'à 15 s). Une décision lue dans les premières secondes voit
+donc presque toujours le conseiller.
+
+**Non mesuré ici.** La part tête-à-tête / multiway de tes vraies mains à la turn et à la river (il faut tes mains :
+pas d'export de l'historique dans le site). Les temps machine libre et sur téléphone (S4). La qualité des solutions
+(S5). Dans ce corpus, ta main n'est dans ta vraie range que dans 33 % des spots, parce que les actions postflop y sont
+tirées au hasard au lieu de suivre le conseil (la page approche alors ta range) : en jeu réel, bien plus souvent.
