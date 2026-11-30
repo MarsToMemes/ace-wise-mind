@@ -1326,3 +1326,18 @@ de l'adversaire : adversaire de la fiche joueur, dernier à avoir misé, premier
 
 **Tests.** `src/test/villainSeat.test.ts` : BB qui paie puis checke (river et turn), relanceur préflop qui se couche
 ensuite. Avant : 3 échecs sur 3 ; après : 3 / 3. Corpus S2 rejoué : voir D56.
+
+## D56 — S3 validé sur le corpus S2 rejoué : le solveur part sur 100 % des spots tête-à-tête · mesure · 2026-11-30
+
+**Mêmes spots que S2** (mêmes graines ; rapport `20261130-1102-s2-declenchement-fusion.md`). Turn : 492 / 520 avant, **520 / 520** après.
+River : 492 / 517 avant (11 spots sans décision exclus, artefact du générateur), **517 / 517** après. Aucune cause de
+non-déclenchement restante sur ce corpus.
+
+**Départ immédiat (S3a).** Le premier calcul (ta range des règles de ligne, étiqueté « Approximation ») est prêt à partir
+après le contexte et la préparation : turn p50 1,9 s, p90 4,3 s, p99 7,3 s ; river p50 60 ms, p90 124 ms, p99 252 ms —
+au lieu d'attendre ta vraie range (même rejeu : turn p50 12,4 s, p90 29,2 s ; river p50 20,2 s, p90 40,2 s ; temps
+majorés : 16 processus sur 10 cœurs). Le calcul du solveur lui-même vient ensuite (S4).
+
+**Conditions.** Les 8 processus river ont démarré avant le correctif S6b (qui ne concerne que les pots à 3 joueurs ou
+plus) ; les tranches turn après, mais ce chemin n'est pas emprunté en tête-à-tête. Le corpus ne couvre que le
+tête-à-tête ; la part du multiway dans tes vraies mains reste à mesurer (il faut tes mains).

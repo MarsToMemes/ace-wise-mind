@@ -163,8 +163,12 @@ function buildSpot(r: Rng, lines: PreLine[], cum: number[], street: "Turn" | "Ri
 }
 
 // ---------------------------------------------------------------- ce que fait la page sur ce spot
+// DUMP=1 : garde l'entrée exacte du solveur de chaque spot déclenché (et le conseil à règles), pour S4 et S5
+const DUMPS: { street: string; line: string; texture: string; input: unknown; advice: { action: string; verb: string; label: string; sizeBB?: number } }[] = [];
 interface Row { street: string; line: string; texture: Texture; heroIp: boolean; facing: string; fired: boolean; code: SkipCode | null;
   selfMs: number; prepMs: number; pastDecisions: number; heroInSelfRange: boolean | null;
+  /** S3a : départ immédiat avec ta range des règles de ligne (sans attendre ta vraie range) — déclenché, code, temps (ms). */
+  firedEarly?: boolean; codeEarly?: SkipCode | null; earlyMs?: number;
   /** Spots non déclenchés : la main (pour comprendre la cause). */
   hand?: { hero: number; hole: string[]; board: string[]; actions: string } }
 const POSITIONS_FIXED = (userIdx: number): PageFixed => ({ positions: POS, tableSize: 6, userIdx, position: POS[userIdx],
@@ -178,6 +182,16 @@ function measure(sp: Spot): Row {
   const past = pastHeroNodes(live, fixed, sv);
   const nodes = pastHeroNodes({ ...live, actions: [...live.actions, { seatIdx: live.userIdx, street: sp.street, type: "Fold", amountBB: 0 }] }, fixed, sv);
   const input = { ...nodes[nodes.length - 1].input, skipEndgame: false };
+  // S3a : le premier calcul part tout de suite, avec ta range des règles de ligne
+  const te = performance.now();
+  const early = postflopContext(input as never);
+  let firedEarly = false, codeEarly: SkipCode | null = early?.endgameSkip ?? null;
+  if (early?.endgame) {
+    let sk: SkipCode | null = null;
+    const res = solveEndgame({ ...early.endgame, maxIter: 1, timeBudgetMs: 1, onSkip: c => { sk = c; } });
+    firedEarly = !!res; codeEarly = res ? null : sk;
+  } else if (!codeEarly) codeEarly = early?.multiway ? null : "SOLVEUR_NON_DEMANDE";
+  const earlyMs = performance.now() - te;
   const t0 = performance.now();
   const start = past.length ? selfStart(past) : null;
   const self = start && past.length ? selfRangeSync(start, past, sp.street) : null;
@@ -190,10 +204,12 @@ function measure(sp: Spot): Row {
     const res = solveEndgame({ ...ctx.endgame, maxIter: 1, timeBudgetMs: 1, onSkip: c => { skip = c; } });
     prepMs = performance.now() - t1;
     fired = !!res;
+    if (fired && process.env.DUMP) DUMPS.push({ street: sp.street, line: sp.line, texture: sp.texture, input: ctx.endgame,
+      advice: { action: ctx.advice.action, verb: ctx.advice.verb, label: ctx.advice.label, sizeBB: ctx.advice.sizeBB } });
     code = res ? null : skip;
   } else if (!code) code = ctx?.multiway ? null : "SOLVEUR_NON_DEMANDE";
   return { street: sp.street, line: sp.line, texture: sp.texture, heroIp: sp.heroIp, facing: sp.facing, fired, code,
-    selfMs, prepMs, pastDecisions: past.length, heroInSelfRange: self ? self.heroInRange : null,
+    selfMs, prepMs, pastDecisions: past.length, heroInSelfRange: self ? self.heroInRange : null, firedEarly, codeEarly, earlyMs,
     hand: fired ? undefined : { hero: live.userIdx, hole: live.hole, board: live.board, actions: live.actions.map(a => `${POS[a.seatIdx]}:${a.street[0]}:${a.type}${a.amountBB ? " " + a.amountBB : ""}`).join(", ") } };
 }
 
@@ -214,11 +230,14 @@ for (const street of FUSION.length ? [] : STREETS) {
   for (let i = 0; i < PER_STREET; i++) {
     let sp: Spot | null = null;
     while (!sp) sp = buildSpot(r, lines, cum, street, TEX[i % 4]);
+    // TRANCHE=début-fin : seulement ces spots (les autres sont tirés mais pas mesurés : mêmes spots, partagés entre processus)
+    const [from, to] = (process.env.TRANCHE ?? "0-1000000").split("-").map(Number);
+    if (i < from || i >= to) continue;
     rows.push(measure(sp));
     // sauvegarde en cours de route : un arrêt du Mac ne perd pas les spots déjà mesurés
     if ((i + 1) % 25 === 0) {
       mkdirSync(join(root, "tests-solveur/rapports"), { recursive: true });
-      writeFileSync(join(root, `tests-solveur/rapports/s2-en-cours-${SEED}.json`), JSON.stringify({ seed: SEED, perStreet: PER_STREET, lines: lines.length, rows }));
+      writeFileSync(join(root, `tests-solveur/rapports/s2-en-cours-${SEED}${process.env.TRANCHE ? "-" + process.env.TRANCHE : ""}.json`), JSON.stringify({ seed: SEED, perStreet: PER_STREET, lines: lines.length, rows }));
       console.log(`${street} : ${i + 1} / ${PER_STREET} spots, ${Math.round((Date.now() - t0) / 1000)} s`);
     }
   }
@@ -255,6 +274,20 @@ for (const st of ["Turn", "River", "Tout"]) {
   for (const [c, n] of [...byCode.entries()].sort((a, b) => b[1] - a[1])) L.push(`| ${c} | ${n} | ${pct(n, R.length)} |`);
   L.push("");
 }
+// S3a : départ immédiat (avant ta vraie range)
+const E = kept.filter(x => x.firedEarly !== undefined);
+if (E.length) {
+  L.push(`## Départ immédiat (S3a, ta range des règles de ligne, étiqueté « Approximation ») : ${pct(E.filter(x => x.firedEarly).length, E.length)} déclenchés (${E.filter(x => x.firedEarly).length} / ${E.length})`, "",
+    "| Rue | Spots | Déclenchés | Solveur disponible après (contexte + préparation) p50 | p90 | p99 |", "|---|---|---|---|---|---|");
+  for (const st of ["Turn", "River"]) {
+    const R = E.filter(x => x.street === st);
+    L.push(`| ${st} | ${R.length} | ${pct(R.filter(x => x.firedEarly).length, R.length)} | ${ms(q(R.map(x => x.earlyMs!), 0.5))} | ${ms(q(R.map(x => x.earlyMs!), 0.9))} | ${ms(q(R.map(x => x.earlyMs!), 0.99))} |`);
+  }
+  const ec = new Map<string, number>();
+  for (const x of E) if (!x.firedEarly) ec.set(x.codeEarly ?? "—", (ec.get(x.codeEarly ?? "—") ?? 0) + 1);
+  if (ec.size) { L.push("", "| Cause (départ immédiat) | Spots |", "|---|---|"); for (const [c, n] of ec) L.push(`| ${c} | ${n} |`); }
+  L.push("");
+}
 // temps pendant lesquels la page affiche le conseiller avant le solveur
 const T = kept.filter(x => x.pastDecisions > 0);
 L.push("## Temps avant que le solveur puisse partir (la page affiche le conseiller pendant ce temps)", "",
@@ -284,8 +317,9 @@ L.push("## Limites", "",
   "- Temps mesurés sur un Mac chargé (voir les conditions en tête) : à refaire machine libre (S4).");
 const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})(\d{4})$/, "$1-$2");
 mkdirSync(join(root, "tests-solveur/rapports"), { recursive: true });
-const base = join(root, `tests-solveur/rapports/${stamp}-s2-declenchement-${FUSION.length ? "fusion" : SEED}`);
+const base = join(root, `tests-solveur/rapports/${stamp}-s2-declenchement-${FUSION.length ? "fusion" : SEED}${process.env.TRANCHE ? "-" + process.env.TRANCHE : ""}`);
 writeFileSync(base + ".md", L.join("\n"));
 writeFileSync(base + ".json", JSON.stringify({ seed: SEED, perStreet: PER_STREET, lines: lines.length, rows }, null, 1));
+if (DUMPS.length) writeFileSync(base + "-entrees.json", JSON.stringify(DUMPS));
 console.log(L.join("\n"));
 console.log(`Rapport : ${base}.md`);
