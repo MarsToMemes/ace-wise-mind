@@ -210,7 +210,10 @@ function playHand(k: number, su: HandSetup, r: Rng, o: FuzzOptions, res: FuzzRes
     // --- page : ce que voit l'utilisateur ---
     const v = view();
     const me = t.seats[hero];
-    if (Math.abs(v.tablePot - bbOf(t.pot)) > EPS) div("page", "pot affiché sur la table", "", f(bbOf(t.pot)), f(v.tablePot));
+    // pot affiché (convention D50, audit bug 2) : enchères de la street fermées, la part d'une mise que personne n'a payée
+    // revient à son auteur et n'est plus dans le pot affiché ; tant qu'on peut encore la payer, elle y est
+    const shownPot = t.pot - (t.streetClosed() ? t.pots().filter(p => p.refund).reduce((x, p) => x + p.amount, 0) : 0);
+    if (Math.abs(v.tablePot - bbOf(shownPot)) > EPS) div("page", "pot affiché sur la table", "", f(bbOf(shownPot)), f(v.tablePot));
     if (!me.folded && t.toAct === hero) {
       // à ton tour seulement : sinon la page suppose couchés ceux qui n'ont pas encore parlé (convention de saisie)
       const heroCall = Math.min(t.toCallOf(hero), me.stack);

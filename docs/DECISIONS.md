@@ -1341,3 +1341,19 @@ majorés : 16 processus sur 10 cœurs). Le calcul du solveur lui-même vient ens
 **Conditions.** Les 8 processus river ont démarré avant le correctif S6b (qui ne concerne que les pots à 3 joueurs ou
 plus) ; les tranches turn après, mais ce chemin n'est pas emprunté en tête-à-tête. Le corpus ne couvre que le
 tête-à-tête ; la part du multiway dans tes vraies mains reste à mesurer (il faut tes mains).
+
+## D57 — Banc A2 : pot affiché hors mise rendue, comme la page depuis D50 · retenu · 2026-11-30
+
+**Constat (contrôle de non-régression de S3).** A2 (20 000 mains, page comparée à un arbitre indépendant) signalait
+6 887 écarts « pot affiché sur la table », tous du même type : l'arbitre comptait dans le pot affiché la part d'une mise
+que personne ne peut payer (ex. relance à 9 face à un tapis plus court : 24 au lieu de 23). Depuis D50 (audit, bug 2),
+la page la rend à son auteur une fois les enchères fermées, comme le demandait l'audit (UTG 80 / MP 150 / BTN 30 :
+pot 191,5). Pas une régression de S3 : deux conventions différentes depuis D50, que le banc n'avait pas encore revues.
+
+**Choix.** L'arbitre (`tests-solveur/a2/fuzz.ts`) applique la même règle, à partir de ses propres pots (`refund`) : enchères
+de la street fermées, la part rendue n'est plus dans le pot affiché ; tant qu'on peut encore la payer, elle y est.
+C'est un changement de convention de l'arbitre, annoncé ici, pas un seuil assoupli.
+
+**Mesure.** Partie A sur le code de S3 : A2 20 000 mains, écarts moteur 0, abattage 0, page 0 (6 887 avant
+l'alignement), conseil 0 ; 5 250 écarts de convention connus (même famille qu'avant, ~566 pour 2 000 mains) ; A1 28 / 28,
+A3 12 / 12, A4 16 / 16 et 8 / 8, B1 5 / 5. Suite complète 715 / 715.
