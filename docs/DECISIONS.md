@@ -1478,3 +1478,33 @@ sans écart moteur, page ni conseil, A3 12 / 12, A4 16 / 16 et 8 / 8, exploiteur
 **Lecture.** Pas de coût mesurable contre l'exploiteur ; pas de gain mesurable au banc non plus (trop peu de relances à
 tapis sur la mise du site pour le mesurer) ; le cas réel est corrigé. Limite : le profil « serré » est une caricature ;
 un adversaire réel qui relancerait à tapis en bluff plus souvent qu'à l'équilibre te ferait coucher trop souvent ici.
+
+## D63 — Face à un tapis sans mise de ta part, test des mains fortes à 30 % · retenu · 2026-12-01
+
+**Constat (analyse B3 du 1er déc., rapport 2026-12-01-0812-analyse-b3).** Face aux tapis du flop et de la turn, le site
+se couche 9 fois sur 10 ; ses couchés face à un tapis de turn coûtent 522 bb/100 (part réelle moyenne 58 %, prix 47 %).
+Les 3 « brelans » couchés, rejoués un par un, ne sont pas des bugs : JJ sur 8♠9♠T♦J♠ (relance à tapis sur la mise du
+site, 22 % contre le haut de sa range, où sont les quintes), A♦J♥ sur 4♦4♠4♣ et A♥J♦ sur 4♥T♣T♥T♠ (brelan au board).
+
+**Mesure avant de corriger** (`tests-solveur/b3/mesureTapis.ts`, 309 tapis, 279 couchés). Gain contre la vraie main de
+l'exploiteur, et risque = les mêmes calls contre un joueur qui ne pousserait que ses 20 % les plus forts (bb/100) :
+A, suivre l'équité affichée par la page (marge 0 / 3 / 5 points) : +168 / +168 / +160, risque −294 / −214 / −182, et
+perte au flop même contre l'exploiteur ; B, test des mains fortes élargi à 30 / 40 / 50 % : 9 / 24 / 36 mains payées en
+plus, +56 / +101 / +108, risque −17 / −87 / −146 ; C (A marge 3 et 50 %) : +114, risque −127.
+
+**Choix (Remi : « 30 % sans ta mise »).** Face à un tapis, on paie aussi si l'équité exacte contre les 30 % les plus forts
+de sa range de départ (20 % avant) est au moins le prix du call. Face à une relance à tapis par-dessus ta mise (D62), le
+test reste à 20 % (`STRONG_SHARE_RERAISE`) : avec 30 % partout, ta main K♦9♠ du 30 nov. repassait en CALL (28 % contre
+ses 30 % les plus forts, prix 23 %), et le rejeu des 9 mains en plus a montré que la plupart étaient des relances à
+tapis sur la mise du site. Le texte de la défense donne la part utilisée. Fichiers : `engines/allInDefense.ts`.
+
+**Écartés.** A (le modèle de range prêtée exploité avant D46 ; risque élevé). B à 40 ou 50 % (risque nettement plus
+élevé pour un gain incertain). 30 % partout (défait D62 sur le cas réel).
+
+**Tests.** `src/test/shoveDefense30.test.ts` : A♠J♣ sur A♦4♣T♠ et K♥Q♠ sur 7♠3♠K♣6♥ après ton check → CALL ; K♥Q♠ face à
+une relance à tapis sur ta mise → FOLD (20 %) ; brelan au board et petite paire → FOLD. Avant : 3 échecs sur 6 ; après :
+6 / 6. `raiseJamDefense.test.ts` (K♦9♠ → FOLD) passe. Suite complète : 735 / 735.
+
+**Limites.** Le gain attendu est petit (environ +5 à +20 bb/100 contre l'exploiteur une fois les relances sur ta mise
+exclues), sous la marge du banc B3 (±90) : le banc pourra vérifier que rien ne se dégrade, pas démontrer le gain.
+L'exploiteur s'adaptera à la règle ; les chiffres viennent de ses parties actuelles.

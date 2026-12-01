@@ -7,6 +7,8 @@
 // qu'avec le haut (20 %) de sa range de départ (sa range préflop de la ligne, sans les filtres de la ligne jouée) : une
 // main qui passe ce test ne peut pas être exploitée par des tapis de value. Mesuré sur l'analyse de B3 (après D47) :
 // 23 mains couchées l'auraient été, toutes gagnantes (11 brelans, quintes, couleurs, deux paires, paires fortes).
+// D63 : face à un tapis sans mise de ta part, le haut passe de 20 à 30 % (mesure sur l'analyse B3 du 1er déc. : 9 mains
+// couchées en plus payées, toutes gagnantes). Face à une relance à tapis par-dessus ta mise (D62), il reste à 20 %.
 import { handPercentile, removeDead } from "@/engines/postflopRanges";
 import { rank7 } from "@/engines/handEval7";
 import { FULL_DECK, type Combo } from "@/engines/rangeVsRange";
@@ -15,14 +17,18 @@ export interface AllInDefense {
   mdf: number; percentile: number; inTop: boolean;
   /** Main très forte (D48) : équité contre le haut de sa range de départ ≥ la cote (absent sans range de départ). */
   strong?: boolean; strongEquity?: number; price?: number;
+  /** Part du haut de sa range utilisée pour ce test (D63 : 30 %, ou 20 % face à une relance à tapis sur ta mise). */
+  share?: number;
   /** Payer : dans le haut de ta range, ou main très forte. */
   call: boolean;
   /** D62 : relance à tapis par-dessus ta mise → la défense minimale ne s'applique pas (seule la main très forte paie). */
   noFloor?: boolean;
 }
 
-/** Part du haut de la range de départ de l'adversaire contre laquelle une main doit rester rentable (D48). */
-export const STRONG_SHARE = 0.2;
+/** Part du haut de la range de départ de l'adversaire contre laquelle une main doit rester rentable (D48 : 20 %, D63 : 30 %). */
+export const STRONG_SHARE = 0.3;
+/** Même test face à une relance à tapis par-dessus ta mise (D62, D63) : ces relances sont presque toujours fortes. */
+export const STRONG_SHARE_RERAISE = 0.2;
 
 /** Le haut de la range (part `share` du poids), classé par force à l'abattage sur le board actuel. */
 export function topOfRange(range: Combo[], board: string[], dead: string[], share = STRONG_SHARE): Combo[] {
@@ -74,26 +80,28 @@ export function allInDefense(hole: string[], heroRange: Combo[], board: string[]
   const noFloor = floor ? undefined : true;
   if (!villainStart?.length) return { mdf, percentile, inTop, call: floor && inTop, noFloor };
   const price = toCallBB / (potBB + toCallBB);
-  const top = topOfRange(villainStart, board, hole);
+  const share = floor ? STRONG_SHARE : STRONG_SHARE_RERAISE;
+  const top = topOfRange(villainStart, board, hole, share);
   const strongEquity = top.length ? exactEquity(hole, board, top) : 0;
   const strong = top.length > 0 && strongEquity >= price;
-  return { mdf, percentile, inTop, strong, strongEquity, price, call: (floor && inTop) || strong, noFloor };
+  return { mdf, percentile, inTop, strong, strongEquity, price, share, call: (floor && inTop) || strong, noFloor };
 }
 
 /** Phrase affichée. */
 export const defenseText = (d: AllInDefense) => {
   const eq0 = `${Math.round(100 * (d.strongEquity ?? 0))} %`, need0 = `${Math.round(100 * (d.price ?? 0))} %`;
+  const top = `${Math.round(100 * (d.share ?? (d.noFloor ? STRONG_SHARE_RERAISE : STRONG_SHARE)))} %`;
   if (d.noFloor) {
     const head = "Il relance à tapis par-dessus ta mise : la défense minimale ne s'applique pas (ces relances sont presque toujours des mains fortes).";
     if (d.strong === undefined) return `${head} Tu te couches.`;
     return d.strong
-      ? `${head} Ta main reste rentable même contre les ${Math.round(100 * STRONG_SHARE)} % les plus forts de sa range (${eq0} d'équité, il en faut ${need0}) : tu paies.`
-      : `${head} Contre les ${Math.round(100 * STRONG_SHARE)} % les plus forts de sa range, ta main n'a que ${eq0} d'équité (il en faut ${need0}) : tu te couches.`;
+      ? `${head} Ta main reste rentable même contre les ${top} les plus forts de sa range (${eq0} d'équité, il en faut ${need0}) : tu paies.`
+      : `${head} Contre les ${top} les plus forts de sa range, ta main n'a que ${eq0} d'équité (il en faut ${need0}) : tu te couches.`;
   }
   const base = `Face à un tapis, défense minimale : tu paies avec les ${Math.round(100 * d.mdf)} % du haut de ta range ; ta main est au ${Math.round(100 * d.percentile)}e centile de ta range, donc ${d.inTop ? "dedans" : "en dessous"}.`;
   if (d.inTop || d.strong === undefined) return base;
   const eq = `${Math.round(100 * (d.strongEquity ?? 0))} %`, need = `${Math.round(100 * (d.price ?? 0))} %`;
   return d.strong
-    ? `${base} Mais elle reste rentable même contre les ${Math.round(100 * STRONG_SHARE)} % les plus forts de sa range (${eq} d'équité, il en faut ${need}) : tu paies.`
-    : `${base} Contre les ${Math.round(100 * STRONG_SHARE)} % les plus forts de sa range, elle n'a que ${eq} d'équité (il en faut ${need}).`;
+    ? `${base} Mais elle reste rentable même contre les ${top} les plus forts de sa range (${eq} d'équité, il en faut ${need}) : tu paies.`
+    : `${base} Contre les ${top} les plus forts de sa range, elle n'a que ${eq} d'équité (il en faut ${need}).`;
 };

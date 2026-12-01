@@ -23,7 +23,7 @@ const base = (over: Partial<Parameters<typeof advisePostflop>[0]>) => advisePost
 describe("défense face à un tapis : la main très forte paie aussi (D48)", () => {
   it("T1 — brelan sous le haut de ta range (range forte), rentable contre le haut de sa range → payer", () => {
     const d = allInDefense(["4h", "4s"], R(STRONG, flop), flop, 103, 97.5, R(WIDE, flop));
-    expect(STRONG_SHARE).toBe(0.2);
+    expect(STRONG_SHARE).toBe(0.3);   // 0,2 en D48, 0,3 depuis D63
     expect(d.inTop).toBe(false);
     expect(d.strong).toBe(true);
     expect(d.strongEquity!).toBeGreaterThan(d.price!);
