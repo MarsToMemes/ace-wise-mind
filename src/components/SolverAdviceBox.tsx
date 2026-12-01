@@ -5,8 +5,9 @@ import { Network } from "lucide-react";
 import { handLabel } from "@/engines/cashPreflopEngine";
 import {
   SolverGame, SolverIndexEntry, loadSolverIndex, loadSolverGame, pickGame, matchSpot, adviceForHand, actLabel,
-  isJam, isRaise, TableAction, cashCoverage, coverageOf, Coverage, RARE_NOTE, loadSolverVersion,
+  isJam, isRaise, TableAction, cashCoverage, coverageOf, Coverage, RARE_NOTE, loadSolverVersion, loadSolverLimits,
 } from "@/engines/solverSpots";
+import { borderlineOf, borderlineText, type LimitsFile } from "@/lib/borderline";
 
 type Format = "mtt" | "cash";
 const FORMAT_KEY = "ace:solverFormat";
@@ -27,7 +28,7 @@ interface Props {
   stackBB: number;
   defaultFormat: Format;
   /** Remonte le conseil complet (pour la décision synthétique). */
-  onAdvice?: (a: { act: string; pct: number; label: string; title?: string; hand?: string; mix?: { label: string; pct: number }[]; coverage?: Coverage; version?: string } | null) => void;
+  onAdvice?: (a: { act: string; pct: number; label: string; title?: string; hand?: string; mix?: { label: string; pct: number }[]; coverage?: Coverage; version?: string; borderline?: string } | null) => void;
   /** Format contrôlé par le parent (sinon mémorisé localement). */
   format?: Format;
   /** Calcule sans rien afficher (le conseil est montré dans la décision synthétique). */
@@ -45,6 +46,8 @@ export const SolverAdviceBox = ({ hole, seatPos, heroSeat, actions, stackBB, def
 
   const format = formatProp ?? formatState;
   useEffect(() => { loadSolverIndex().then(setIndex).catch(() => setIndex([])); }, []);
+  const [limits, setLimits] = useState<LimitsFile | null>(null);
+  useEffect(() => { loadSolverLimits<LimitsFile>().then(setLimits); }, []);
   const setFmt = (f: Format) => { setFormat(f); try { localStorage.setItem(FORMAT_KEY, f); } catch { /* ignoré */ } };
 
   // Blinde contre blinde : partie dédiée (avec limps) quand tout le monde s'est couché jusqu'à la SB
@@ -82,13 +85,17 @@ export const SolverAdviceBox = ({ hole, seatPos, heroSeat, actions, stackBB, def
   const top = advice?.[0];
   // fiabilité du conseil (cash seulement) : ligne exacte, rapprochée ou rare
   const coverage = result && format === "cash" ? coverageOf(result, cashCoverage(stackBB).note) : undefined;
-  const topKey = top ? `${top.act}:${top.pct}:${entry?.label}:${result?.title}:${hand}:${coverage?.level}:${coverage?.details.join("|")}:${version}` : "";
+  // main limite des ouvertures cash (D64) : information seulement
+  const limit = game?.kind === "cash" && result?.spot && hand ? borderlineOf(limits, game.id, result.spot, hand) : null;
+  const borderline = limit ? borderlineText(limit) : undefined;
+  const topKey = top ? `${top.act}:${top.pct}:${entry?.label}:${result?.title}:${hand}:${coverage?.level}:${coverage?.details.join("|")}:${version}:${borderline ?? ""}` : "";
   useEffect(() => {
     onAdvice?.(top ? {
       act: top.act, pct: top.pct, label: entry?.label ?? "", title: result?.title, hand,
       mix: advice!.map(x => ({ label: actLabel(x.act), pct: x.pct })),
       coverage,
       version: version ?? undefined,
+      borderline,
     } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topKey]);
@@ -144,6 +151,7 @@ export const SolverAdviceBox = ({ hole, seatPos, heroSeat, actions, stackBB, def
               )}
             </>
           )}
+          {borderline && <p data-borderline="1" className="text-xs text-amber-200/90">{borderline}</p>}
           {result.spot.r && <p className="text-[11px] text-amber-300">{RARE_NOTE}</p>}
           {result.notes.map(n => <p key={n} className="text-[11px] text-muted-foreground">{n}</p>)}
           <p className="text-[11px] text-muted-foreground">

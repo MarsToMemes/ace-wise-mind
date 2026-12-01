@@ -38,6 +38,8 @@ export interface SolverPreflop {
   coverage?: Coverage;
   /** Date de calcul de la table qui a répondu (« 22 nov. 2026 »). */
   version?: string;
+  /** Main limite des ouvertures cash (D64) : phrase affichée sous le conseil, l'action ne change pas. */
+  borderline?: string;
 }
 
 export interface ExploitView {
@@ -189,6 +191,7 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
               <p className="text-[11px] text-muted-foreground">{mix.filter(m => m.pct > 0).map(m => `${m.label} ${m.pct} %`).join(" · ")}</p>
             </div>
           )}
+          {street === "Preflop" && solver?.borderline && <p data-borderline="1" className="text-xs text-amber-200/90">{solver.borderline}</p>}
         </div>
       </div>
 

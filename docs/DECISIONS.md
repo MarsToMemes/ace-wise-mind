@@ -1508,3 +1508,36 @@ une relance à tapis sur ta mise → FOLD (20 %) ; brelan au board et petite pai
 **Limites.** Le gain attendu est petit (environ +5 à +20 bb/100 contre l'exploiteur une fois les relances sur ta mise
 exclues), sous la marge du banc B3 (±90) : le banc pourra vérifier que rien ne se dégrade, pas démontrer le gain.
 L'exploiteur s'adaptera à la règle ; les chiffres viennent de ses parties actuelles.
+
+## D64 — Mains limites des ouvertures cash · retenu · 2026-12-01
+
+**Origine.** Webinaire Kill Tilt sur les ranges préflop (déc. 2026) : partir de la range théorique, repérer le bas de
+range qu'on peut retirer et le haut des mains couchées qu'on peut ajouter, puis s'adapter aux blindes. Le site affichait
+déjà les fréquences mixtes du solveur, mais pas ces mains, souvent jouées à 100 % ou 0 % et pourtant presque neutres.
+
+**Mesure (phase 0).** GTOpen calcule l'EV de chaque action pour chaque main (`diagnostic_action_evs`, exemple
+`preflop_action_evs`) à partir d'une sauvegarde, sans recalculer. Les 6 tables cash du site ont leur sauvegarde exacte
+(0 écart de fréquence sur 169 mains) ; 1,5 s par spot. Mains à moins de 0,02 bb d'écart entre la meilleure action jouée et
+se coucher, par position : 2 à 7 de chaque côté à 20–30 bb, 7 à 28 à 50–150 bb (0,05 bb : jusqu'à 57, trop large).
+
+**Choix (Remi : seuil 0,02 bb, ouvertures d'abord).** `public/solver/limites-cash.json` (nouveau fichier, produit par
+`scripts/limites_gtopen.py` ; la bibliothèque n'est pas modifiée) : pour les 5 spots d'ouverture (tout le monde couché
+avant) de chaque table cash, l'écart d'EV des mains limites, et l'empreinte de la table d'origine. Côté lu dans la
+bibliothèque : main ouverte au moins la moitié du temps → « bas de ta range d'ouverture », sinon « haut de tes mains
+couchées ». Une phrase sous le conseil préflop et dans la décision synthétique dit comment s'adapter (blindes faibles ou
+trop serrées : garder ou ajouter ; blindes agressives : retirer). **L'action conseillée ne change pas.** Fichiers :
+`lib/borderline.ts`, `engines/solverSpots.ts` (`loadSolverLimits`), `components/SolverAdviceBox.tsx`,
+`components/DecisionVerdict.tsx`.
+
+**Écartés.** Mains mixtes seulement (4 à 13 par position, déjà affichées). Seuil 0,05 bb (trop de mains). Modifier
+l'action selon le profil des blindes : étape séparée, à mesurer au banc.
+
+**Tests.** `src/test/borderline.test.tsx` : le fichier correspond aux tables (empreinte sha256, spots, mains, écart sous
+le seuil) ; A4s UTG 100 bb → bas de range, 22 → haut des folds, AA, 72o, spot non couvert → rien ; texte ; affichage dans la
+décision synthétique ; remontée par le conseil préflop ; même verdict avec ou sans la phrase pour les 30 × 169 mains.
+Avant : module absent ; après : 7 / 7. Suite complète 742 / 742. Aperçu local : A♠4♠ et 2♠2♥ UTG, phrase affichée, aucune
+erreur de console.
+
+**Limites.** Les EV dépendent du modèle d'après-flop de GTOpen : un écart de 0,02 bb est sous sa précision, d'où
+« presque neutre ». Si une table est recalculée, le test d'empreinte échoue : il faut régénérer le fichier. Spots
+couverts : ouvertures seulement (pas encore face à une ouverture ou à un 3-bet).

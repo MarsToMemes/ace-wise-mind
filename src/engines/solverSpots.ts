@@ -67,6 +67,13 @@ export function loadSolverGame(id: string): Promise<SolverGame> {
   return cache.get(id)!;
 }
 
+let limitsCache: Promise<unknown> | null = null;
+/** Mains limites des ouvertures cash (D64), null si le fichier manque. */
+export function loadSolverLimits<T>(): Promise<T | null> {
+  if (!limitsCache) limitsCache = fetch(`${base()}solver/limites-cash.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  return limitsCache as Promise<T | null>;
+}
+
 /** Pour les tests : injecte une partie déjà chargée. */
 export function primeSolverGame(g: SolverGame) {
   cache.set(g.id, Promise.resolve(g));
