@@ -14,8 +14,11 @@ const validSize = (n: unknown): n is TableSize => Number.isInteger(n) && (n as n
 const validIdx = (i: unknown, size: number) => Number.isInteger(i) && (i as number) >= -1 && (i as number) < size;
 
 /** Main suivante à la même table : le bouton passe au siège suivant (celui de la petite blinde), tu gardes ta place. */
-export function nextHandSeat(s: TableSeat): TableSeat {
-  return { ...s, dealer: s.dealer < 0 ? -1 : (s.dealer + 1) % s.size };
+export function nextHandSeat(s: TableSeat, absent?: boolean[]): TableSeat {
+  if (s.dealer < 0) return { ...s, dealer: -1 };
+  // D65 : le bouton saute les sièges absents (s'ils le sont tous, il avance d'un siège)
+  for (let k = 1; k <= s.size; k++) { const d = (s.dealer + k) % s.size; if (!absent?.[d]) return { ...s, dealer: d }; }
+  return { ...s, dealer: (s.dealer + 1) % s.size };
 }
 
 /** Ton numéro de siège quand tu es en bas de la table (Betclic, 6 joueurs : 4 ; siège 1 en haut). */

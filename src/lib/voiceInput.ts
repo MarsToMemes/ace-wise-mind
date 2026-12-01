@@ -1,5 +1,5 @@
 import type { PlayerAction } from "@/components/ActionMenu";
-import { seatLabel, type TableSize } from "@/components/PokerTable";
+import { seatLabel, tableLayout, type TableSize } from "@/components/PokerTable";
 
 /**
  * Saisie vocale : comprend une phrase de poker en français (« UTG fold, cutoff relance à 2,5, moi je suis »)
@@ -23,6 +23,8 @@ export interface VoiceTable {
   board: string[];
   hole: string[];
   folded: boolean[];
+  /** Joueurs absents (D65) : assis sans cartes, comptés couchés, sautés par le bouton et les blindes. */
+  absent?: boolean[];
   /** Tapis de départ de chaque joueur (en bb). */
   stack: number;
   /** Tapis de départ siège par siège, quand la table les suit (cash) : prioritaire sur `stack` (audit, bug 2). */
@@ -330,13 +332,14 @@ function toStreet(s: State, street: Street) {
 /** Rejoue la main déjà saisie (souris ou voix) pour savoir où on en est. */
 function build(t: VoiceTable): State {
   const n = t.size;
-  const sb = n === 2 ? t.dealerIdx : (t.dealerIdx + 1) % n;
-  const bb = n === 2 ? (t.dealerIdx + 1) % 2 : (t.dealerIdx + 2) % n;
+  const lay = t.absent?.some(Boolean) ? tableLayout(n, t.dealerIdx, t.absent) : null;
+  const sb = lay ? lay.sb : n === 2 ? t.dealerIdx : (t.dealerIdx + 1) % n;
+  const bb = lay ? lay.bb : n === 2 ? (t.dealerIdx + 1) % 2 : (t.dealerIdx + 2) % n;
   const ring = (from: number) => Array.from({ length: n }, (_, k) => (from + k) % n);
   const s: State = {
     street: t.actions[0]?.street ?? (t.board.length >= 3 ? STREETS[t.board.length - 2] : "Preflop"),
-    seats: Array.from({ length: n }, (_, i) => ({ contrib: 0, stack: t.stacks?.[i] ?? t.stack, folded: !!t.folded[i], acted: false, allin: false })),
-    bet: 0, pot: t.startPot, last: null, pre: ring((bb + 1) % n), post: ring((t.dealerIdx + 1) % n),
+    seats: Array.from({ length: n }, (_, i) => ({ contrib: 0, stack: t.stacks?.[i] ?? t.stack, folded: !!t.folded[i] || !!t.absent?.[i], acted: false, allin: false })),
+    bet: 0, pot: t.startPot, last: null, pre: ring(lay?.present === 2 ? sb : (bb + 1) % n), post: ring(lay?.present === 2 ? bb : ((lay?.dealer ?? t.dealerIdx) + 1) % n),
   };
   if (s.street === "Preflop" && t.blinds) {
     const post = (i: number, x: number) => { s.seats[i].stack -= x; s.seats[i].contrib += x; s.pot += x; };
@@ -360,7 +363,7 @@ export function interpretVoice(t: VoiceTable, text: string): VoiceResult {
   }
   const s = build(t);
   const n = t.size;
-  const labelOf = (i: number) => seatLabel(i, t.dealerIdx, n);
+  const labelOf = (i: number) => seatLabel(i, t.dealerIdx, n, t.absent);
   const seatOf = (canon: string): number | null => {
     const tries = canon === "HJ" ? ["HJ", "MP"] : canon === "LJ" ? ["LJ", "MP"] : canon === "MP" ? ["MP", "LJ", "HJ"] : [canon];
     for (const c of tries) for (let i = 0; i < n; i++) if (labelOf(i) === c) return i;

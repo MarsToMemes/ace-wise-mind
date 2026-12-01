@@ -7,7 +7,7 @@ import { heroStakes, type HeroStakes } from "@/lib/heroStakes";
 import { effectiveStack } from "@/lib/tableStacks";
 import type { LiveHand } from "@/lib/liveHand";
 import { buildHandState } from "@/core/handState";
-import type { TableSize } from "@/components/PokerTable";
+import { tableLayout, type TableSize } from "@/components/PokerTable";
 
 export type Street = PlayerAction["street"];
 
@@ -54,7 +54,9 @@ export interface SiteView {
 export const streetOf = (boardLen: number): Street =>
   boardLen === 3 ? "Flop" : boardLen === 4 ? "Turn" : boardLen === 5 ? "River" : "Preflop";
 
-export function blindSeats(tableSize: number, dealerIdx: number) {
+export function blindSeats(tableSize: number, dealerIdx: number, absent?: boolean[]) {
+  // joueurs absents (D65) : bouton et blindes sautent leurs sièges
+  if (absent?.some(Boolean)) { const l = tableLayout(tableSize, dealerIdx, absent); return { sbIdx: l.sb, bbIdx: l.bb }; }
   // Heads-up (2 players): BTN posts SB, the other seat is BB
   const sbIdx = dealerIdx >= 0 ? (tableSize === 2 ? dealerIdx : (dealerIdx + 1) % tableSize) : -1;
   const bbIdx = dealerIdx >= 0 ? (tableSize === 2 ? (dealerIdx + 1) % 2 : (dealerIdx + 2) % tableSize) : -1;
@@ -66,7 +68,7 @@ export function siteView(i: SiteViewInput): SiteView {
   const { tableSize, dealerIdx, userIdx, actions, folded } = live;
   const seatStacks = live.stacks;
   const street = streetOf(live.board.length);
-  const { sbIdx, bbIdx } = blindSeats(tableSize, dealerIdx);
+  const { sbIdx, bbIdx } = blindSeats(tableSize, dealerIdx, live.absent);
   // Main saisie dès le préflop → pot calculé ; main saisie à partir du flop → départ = pot tapé à la main.
   const potFromActions = actions.length > 0 ? actions[0].street === "Preflop" : street === "Preflop";
   const potOpts: PotOptions = {
@@ -77,7 +79,7 @@ export function siteView(i: SiteViewInput): SiteView {
   const effStack = (() => {
     if (!tracked) return stack;
     const out = new Set(actions.filter(a => a.type === "Fold").map(a => a.seatIdx));
-    folded.forEach((f, k) => { if (f) out.add(k); });
+    folded.forEach((f, k) => { if (f || live.absent?.[k]) out.add(k); });
     const acted = new Set(actions.filter(a => a.type !== "Fold").map(a => a.seatIdx));
     // préflop : tous ceux qui peuvent encore jouer ; après le flop : ceux qui sont dans le coup
     const opps = Array.from({ length: tableSize }, (_, k) => k)
@@ -94,7 +96,7 @@ export function siteView(i: SiteViewInput): SiteView {
   // moteur de règles sur les seules actions saisies (sans coucher d'office ceux qui n'ont pas encore parlé)
   const rules = dealerIdx >= 0 && potFromActions ? buildHandState({
     tableSize: tableSize as TableSize, dealerIdx, heroIdx: userIdx, stacksBB: tracked ? seatStacks : Array(tableSize).fill(stack),
-    hole: live.hole, board: live.board, actions,
+    hole: live.hole, board: live.board, actions, absent: live.absent,
   }).state : null;
   // audit, bug 2 : main saisie dès le préflop → pot, à payer et mises de la street viennent du moteur (plafonnés au tapis de
   // chaque joueur), jamais des montants saisis bruts. La part d'une mise que personne ne peut payer revient à son auteur :

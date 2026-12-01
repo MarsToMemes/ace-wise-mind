@@ -12,7 +12,7 @@
 import { CASH_RAKE } from "@/core/rake";
 import { computePots, type Pot } from "@/core/pots";
 import type { PlayerAction } from "@/components/ActionMenu";
-import { seatLabel, type TableSize } from "@/components/PokerTable";
+import { seatLabel, tableLayout, type TableSize } from "@/components/PokerTable";
 import { RANKS, SUITS } from "@/lib/pokerEngine";
 
 export type Street = PlayerAction["street"];
@@ -57,6 +57,8 @@ export interface HandInput {
   actions: PlayerAction[];
   /** Sièges marqués couchés sans action saisie (mode « Couché » du site). */
   folded?: boolean[];
+  /** Joueurs absents (D65) : assis sans cartes, pas de blinde, jamais attendus ; sautés par le bouton et les blindes. */
+  absent?: boolean[];
   /** Convention de rake de la partie jouée (inconnue si absente). */
   rake?: RakeConvention;
   /** Ranges associées aux sièges (référence seulement, lot 1). */
@@ -76,6 +78,8 @@ export interface SeatState {
   allIn: boolean;
   /** A mis au moins un jeton dans le pot. */
   contributed: boolean;
+  /** Absent (D65) : assis sans cartes, compté couché. */
+  absent?: true;
 }
 
 /** Actions légales du joueur qui doit parler. Bet : montant ; Raise : montant « à ». */
@@ -155,15 +159,20 @@ export function buildHandState(input: HandInput): BuildResult {
     err("STACKS_SIZE", `${stacks.length} tapis donnés pour ${n} sièges.`);
     stacks = Array.from({ length: n }, (_, i) => stacks[i] ?? stacks[0] ?? 0);
   }
-  const hasDealer = input.dealerIdx >= 0 && input.dealerIdx < n;
-  const dealer = hasDealer ? input.dealerIdx : 0;
-  const sbIdx = n === 2 ? dealer : (dealer + 1) % n;
-  const bbIdx = n === 2 ? (dealer + 1) % n : (dealer + 2) % n;
+  const absent = input.absent?.some(Boolean) ? input.absent : undefined;
+  const layout = absent ? tableLayout(n, input.dealerIdx >= 0 && input.dealerIdx < n ? input.dealerIdx : -1, absent) : null;
+  const hasDealer = input.dealerIdx >= 0 && input.dealerIdx < n && (!layout || layout.dealer >= 0);
+  const dealer = !hasDealer ? 0 : layout ? layout.dealer : input.dealerIdx;
+  // tête-à-tête : deux sièges, ou deux joueurs présents (le bouton est petite blinde et parle en premier préflop)
+  const headsUp = layout ? layout.present === 2 : n === 2;
+  const sbIdx = layout && hasDealer ? layout.sb : n === 2 ? dealer : (dealer + 1) % n;
+  const bbIdx = layout && hasDealer ? layout.bb : n === 2 ? (dealer + 1) % n : (dealer + 2) % n;
 
   const seats: SeatState[] = stacks.map((st, i) => ({
-    idx: i, position: hasDealer ? seatLabel(i, dealer, n) : "",
+    idx: i, position: hasDealer ? seatLabel(i, dealer, n, absent) : "",
     stackStartBB: st, investedBB: 0, streetBB: 0, remainingBB: st,
-    folded: !!input.folded?.[i], allIn: false, contributed: false,
+    folded: !!input.folded?.[i] || !!absent?.[i], allIn: false, contributed: false,
+    ...(absent?.[i] ? { absent: true as const } : {}),
   }));
   let pot = 0;
   const put = (i: number, amt: number, street = true) => {
@@ -187,13 +196,13 @@ export function buildHandState(input: HandInput): BuildResult {
     !seenBet.has(i) || currentBet - (seenBet.get(i) ?? 0) >= (seenRaise.get(i) ?? bb) - EPS;
   const noteAction = (i: number) => { seenBet.set(i, currentBet); seenRaise.set(i, lastRaise); };
   if (hasDealer) {
-    if (ante > 0) seats.forEach(s => put(s.idx, ante, false));
+    if (ante > 0) seats.forEach(s => { if (!s.absent) put(s.idx, ante, false); });
     put(sbIdx, sb);
     put(bbIdx, bb);
     currentBet = Math.max(seats[sbIdx].streetBB, seats[bbIdx].streetBB);
   }
 
-  const startOf = (st: Street) => st === "Preflop" ? (n === 2 ? dealer : (bbIdx + 1) % n) : (n === 2 ? bbIdx : (dealer + 1) % n);
+  const startOf = (st: Street) => st === "Preflop" ? (headsUp ? dealer : (bbIdx + 1) % n) : (headsUp ? bbIdx : (dealer + 1) % n);
   const nextToAct = (): number => {
     if (!hasDealer) return -1;
     const live = seats.filter(s => !s.folded);
@@ -226,7 +235,7 @@ export function buildHandState(input: HandInput): BuildResult {
     }
     const s = seats[a.seatIdx];
     if (!s) { err("BAD_SEAT", `Siège ${a.seatIdx} inexistant.`, k); return; }
-    if (s.folded || s.allIn) { err("ACTOR_INACTIVE", `Le siège ${a.seatIdx + 1} est ${s.folded ? "couché" : "déjà à tapis"} et ne peut plus agir.`, k); return; }
+    if (s.folded || s.allIn) { err("ACTOR_INACTIVE", `Le siège ${a.seatIdx + 1} est ${s.absent ? "absent" : s.folded ? "couché" : "déjà à tapis"} et ne peut plus agir.`, k); return; }
     const expected = nextToAct();
     if (expected < 0) err("ROUND_CLOSED", `Plus personne ne doit parler au ${street}.`, k);
     else if (expected !== a.seatIdx) warn("OUT_OF_TURN", `Le siège ${a.seatIdx + 1} parle alors que c'était au siège ${expected + 1}.`, k);

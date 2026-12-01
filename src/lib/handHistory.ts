@@ -21,6 +21,8 @@ export interface HandSnapshot {
   call: number;
   actions: PlayerAction[];
   shown: Record<number, string>;
+  /** Joueurs absents pendant la main (D65), si la table en avait. */
+  absent?: boolean[];
 }
 
 export interface SavedHand extends HandSnapshot {
@@ -64,7 +66,7 @@ export function saveHand(snap: HandSnapshot, opts: { at?: number; replaceId?: st
   if (snap.hole.length !== 2) return null;
   const list = loadHands();
   const old = opts.replaceId ? list.find(h => h.id === opts.replaceId) : undefined;
-  const hero = snap.dealerIdx >= 0 && snap.userIdx >= 0 ? seatLabel(snap.userIdx, snap.dealerIdx, snap.tableSize) : "";
+  const hero = snap.dealerIdx >= 0 && snap.userIdx >= 0 ? seatLabel(snap.userIdx, snap.dealerIdx, snap.tableSize, snap.absent) : "";
   const saved: SavedHand = {
     ...structuredCloneSafe(snap),
     id: old?.id ?? newId(),
@@ -95,7 +97,7 @@ const STREET_FR: Record<PlayerAction["street"], string> = { Preflop: "Préflop",
  * Les folds des joueurs qui n'ont rien misé avant le flop sont omis (ils n'apprennent rien).
  */
 export function summarizeLine(h: HandSnapshot): string {
-  const name = (seat: number) => (seat === h.userIdx ? "Toi" : h.dealerIdx >= 0 ? seatLabel(seat, h.dealerIdx, h.tableSize) : `Siège ${seat + 1}`);
+  const name = (seat: number) => (seat === h.userIdx ? "Toi" : h.dealerIdx >= 0 ? seatLabel(seat, h.dealerIdx, h.tableSize, h.absent) : `Siège ${seat + 1}`);
   const involved = new Set<number>();
   const parts: string[] = [];
   let street: PlayerAction["street"] | null = null;

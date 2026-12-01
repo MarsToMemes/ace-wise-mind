@@ -1541,3 +1541,35 @@ erreur de console.
 **Limites.** Les EV dépendent du modèle d'après-flop de GTOpen : un écart de 0,02 bb est sous sa précision, d'où
 « presque neutre ». Si une table est recalculée, le test d'empreinte échoue : il faut régénérer le fichier. Spots
 couverts : ouvertures seulement (pas encore face à une ouverture ou à un 3-bet).
+
+## D65 — Tapis corrigé sur la table, joueurs absents · retenu · 2026-12-01
+
+**Demande (Remi).** À une table déjà ouverte, les tapis ne sont pas tous à 100 bb ; et un joueur peut être assis mais
+absent (il ne reçoit pas de cartes).
+
+**1. Tapis.** Le panneau « Tapis des joueurs » existait, replié sous la table. Ajout d'un mode « Tapis » dans la barre de
+la table (seulement quand la table suit les tapis) : tu touches un siège, tu tapes ce qui reste devant lui, comme sur la
+table de jeu ; son tapis de départ devient ce restant plus ce qu'il a déjà misé dans la main (`lib/tableStacks.ts`,
+`setSeatRemaining`). Écarté : saisir le tapis de départ (ce n'est pas ce que tu vois à l'écran en cours de main).
+
+**2. Absents.** Mode « Absent » : un siège touché devient absent, et le reste de main en main jusqu'au prochain toucher
+(gardé dans le navigateur, effacé en changeant de table ou de nombre de sièges). Un absent ne paie pas de blinde, ne
+parle jamais et compte comme couché ; le bouton et les blindes le sautent (bouton sur le premier présent à partir du
+siège du bouton) ; avec deux présents, règles du tête-à-tête. Les positions se comptent entre les présents, avec les
+noms d'une table de cette taille (5 présents = comme le choix « 5-max ») : la bibliothèque préflop les lit comme
+aujourd'hui pour une table à 5. Tu ne peux pas te mettre absent, et il faut au moins deux présents. Les mains
+enregistrées gardent leurs absents. Fichiers : `components/PokerTable.tsx` (`tableLayout`, `seatLabel`),
+`core/handState.ts` (entrée `absent`), `lib/liveHand.ts`, `lib/siteView.ts`, `lib/tableSeat.ts`, `lib/voiceInput.ts`,
+`lib/handHistory.ts`, `pages/Index.tsx`. Écartés : marquer l'absent « Couché » à chaque main (faux quand il serait en
+blinde) ; règle du « bouton mort » des casinos (les salles en ligne déplacent le bouton sur un joueur présent).
+
+**Tests.** `tableStackEdit.test.tsx` (4) et `absentSeats.test.ts` (7), écrits avant le code et vus en échec : saisie et
+conversion du tapis, positions sans l'absent, blindes déplacées, absent qui ne peut pas agir, tête-à-tête, bouton qui
+saute les absents, pot et à payer de la page ; sans absent, état de la main identique. `absentSeatsTable.test.tsx` (2),
+écrit après le code : bouton « Absent » et siège marqué ABSENT. Suite complète : 753 / 753 avant ce dernier fichier ; ensuite, les tests
+lourds du solveur (endgame, multiway) dépassent leur temps quand toute la suite tourne d'un bloc, et passent tous lancés
+seuls, avec ou sans ces changements (problème de charge déjà connu). Aperçu local : siège 2 absent →
+siège 3 petite blinde, toi grosse blinde, pot 1,5 ; tapis du CO corrigé à 87,5 ; aucune erreur de console.
+
+**Limites.** La table du mode tournoi n'a pas les absents. Un absent déclaré en cours de main change les positions de la
+main en cours.

@@ -20,6 +20,8 @@ export interface LiveHand {
   folded: boolean[];
   /** Cartes montrées à l'abattage, par siège (texte libre, ex. « Kc Kd »). */
   shown: Record<number, string>;
+  /** Joueurs absents (D65) : assis sans cartes. */
+  absent?: boolean[];
 }
 
 export type LiveSettle =
@@ -41,7 +43,7 @@ export function replayLive(h: LiveHand): BuildResult {
   const CARDS: Record<PlayerAction["street"], number> = { Preflop: 0, Flop: 3, Turn: 4, River: 5 };
   const build = (actions: PlayerAction[], upTo?: PlayerAction["street"]) => buildHandState({
     tableSize: h.tableSize as TableSize, dealerIdx: h.dealerIdx, heroIdx: h.userIdx, stacksBB: h.stacks,
-    hole: h.hole, board: upTo ? h.board.slice(0, CARDS[upTo]) : h.board, actions,
+    hole: h.hole, board: upTo ? h.board.slice(0, CARDS[upTo]) : h.board, actions, absent: h.absent,
   });
   const queue = [...h.actions];
   const out: PlayerAction[] = [];

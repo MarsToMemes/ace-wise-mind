@@ -38,7 +38,7 @@ const ACT_TONE: Record<string, string> = {
 };
 
 export type TableSize = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export type SeatMode = "dealer" | "user" | "fold" | "action" | "stack";
+export type SeatMode = "dealer" | "user" | "fold" | "action" | "stack" | "absent";
 export type SimplePosition = "UTG" | "MP" | "CO" | "BTN" | "SB" | "BB";
 
 const LABELS_BY_SIZE: Record<TableSize, string[]> = {
@@ -62,8 +62,24 @@ export const labelToPosition = (label: string): SimplePosition => {
   return "MP";
 };
 
-export const seatLabel = (seatIdx: number, dealerIdx: number, size: TableSize) => {
+/**
+ * Bouton, blindes et positions de la main, joueurs absents compris (D65) : les absents sont sautés, le bouton va au
+ * premier présent à partir du siège du bouton, et les positions se comptent entre les présents (5 présents = table à 5).
+ */
+export function tableLayout(size: number, dealerIdx: number, absent?: boolean[]) {
+  const labels: string[] = Array(size).fill("");
+  if (dealerIdx < 0) return { dealer: -1, sb: -1, bb: -1, present: 0, labels };
+  const ring: number[] = [];
+  for (let k = 0; k < size; k++) { const i = (dealerIdx + k) % size; if (!absent?.[i]) ring.push(i); }
+  const m = ring.length;
+  if (m < 2) return { dealer: -1, sb: -1, bb: -1, present: m, labels };
+  getLabels(m as TableSize).forEach((l, k) => { labels[ring[k]] = l; });
+  return { dealer: ring[0], sb: m === 2 ? ring[0] : ring[1], bb: m === 2 ? ring[1] : ring[2], present: m, labels };
+}
+
+export const seatLabel = (seatIdx: number, dealerIdx: number, size: TableSize, absent?: boolean[]) => {
   if (dealerIdx < 0) return "";
+  if (absent?.some(Boolean)) return tableLayout(size, dealerIdx, absent).labels[seatIdx] ?? "";
   const labels = getLabels(size);
   const offset = (seatIdx - dealerIdx + size) % size;
   return labels[offset];
@@ -109,20 +125,22 @@ interface Props {
   heroHand?: string;
   /** Tapis corrigé à la main (D65) : ce qui reste devant le joueur, en bb. Absent : pas de mode « Tapis ». */
   onStackChange?: (seatIdx: number, remainingBB: number) => void;
+  /** Joueurs absents (D65) : assis sans cartes. Absent : pas de mode « Absent ». */
+  absent?: boolean[];
 }
 
 export const PokerTable = ({
   size, dealerIdx, userIdx, mode, folded, streetContribs, lastActions,
   currentBet, toCallBB, defaultRaise, onSeatClick, onRebuy, onPlayerAction, onModeChange, onSizeChange,
   tournamentState, seatStacksBB, seatAllInTo, minRaiseTo, levelTimerSec, flashMRatio, seatNames, street, potBB, stackBB,
-  board = [], hole = [], heroHand, onStackChange,
+  board = [], hole = [], heroHand, onStackChange, absent,
 }: Props) => {
   const { t, lang } = useI18n();
   const [actionSeat, setActionSeat] = useState<number | null>(null);
   const [stackSeat, setStackSeat] = useState<number | null>(null);
   const [stackText, setStackText] = useState("");
   const [stackError, setStackError] = useState(false);
-  const seatName = (i: number) => seatLabel(i, dealerIdx, size) || `siège ${seatNumber(i, userIdx, size)}`;
+  const seatName = (i: number) => seatLabel(i, dealerIdx, size, absent) || `siège ${seatNumber(i, userIdx, size)}`;
   const submitStack = () => {
     const v = parseFloat(stackText.replace(",", ".").trim());
     if (stackSeat == null || !Number.isFinite(v) || v < 0) { setStackError(true); return; }
@@ -149,7 +167,7 @@ export const PokerTable = ({
       return;
     }
     if (mode === "action") {
-      if (folded[i]) return;
+      if (folded[i] || absent?.[i]) return;
       setActionSeat(i);
       return;
     }
@@ -176,6 +194,7 @@ export const PokerTable = ({
           <button onClick={() => onModeChange("dealer")} className={cn("px-2.5 py-1 rounded transition flex items-center gap-1", mode === "dealer" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}><Crown className="w-3 h-3" /> {t("table.dealer")}</button>
           <button onClick={() => onModeChange("user")} className={cn("px-2.5 py-1 rounded transition flex items-center gap-1", mode === "user" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}><User className="w-3 h-3" /> {t("table.you")}</button>
           <button onClick={() => onModeChange("fold")} className={cn("px-2.5 py-1 rounded transition", mode === "fold" ? "bg-destructive text-destructive-foreground" : "text-muted-foreground")}>{t("table.fold")}</button>
+          {absent && <button onClick={() => onModeChange("absent")} className={cn("px-2.5 py-1 rounded transition", mode === "absent" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Absent</button>}
           {onStackChange && <button onClick={() => onModeChange("stack")} className={cn("px-2.5 py-1 rounded transition", mode === "stack" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Tapis</button>}
           <button onClick={() => onModeChange("action")} className={cn("px-2.5 py-1 rounded transition flex items-center gap-1", mode === "action" ? "bg-primary text-primary-foreground" : "text-muted-foreground")} title={t("table.clickAction")}><Coins className="w-3 h-3" /> {t("table.action")}</button>
         </div>
@@ -285,10 +304,11 @@ export const PokerTable = ({
         )}
 
         {seats.map(({ i, x, y }) => {
-          const label = seatLabel(i, dealerIdx, size);
-          const isDealer = i === dealerIdx;
+          const label = seatLabel(i, dealerIdx, size, absent);
+          const isAbsent = !!absent?.[i];
+          const isDealer = i === (absent?.some(Boolean) ? tableLayout(size, dealerIdx, absent).dealer : dealerIdx);
           const isUser = i === userIdx;
-          const isFolded = folded[i];
+          const isFolded = folded[i] || isAbsent;
           const contrib = streetContribs[i] || 0;
           const last = lastActions[i];
           const stack = seatStacksBB?.[i] ?? (isUser ? stackBB : undefined);
@@ -329,7 +349,7 @@ export const PokerTable = ({
                 {stack != null && !isFolded && (
                   <span className={cn("font-bold tabular-nums", isUser ? "text-[hsl(40_60%_18%)]" : healthTone ?? "text-[hsl(45_80%_70%)]")}>{fmtBB(stack)}</span>
                 )}
-                {isFolded && <span className="text-[10px]">{t("table.foldedBadge")}</span>}
+                {isFolded && <span className="text-[10px]">{isAbsent ? "ABSENT" : t("table.foldedBadge")}</span>}
               </button>
 
               {/* sous la capsule : pseudo (ou « toi » et ta main), profil, dernière action */}
@@ -433,7 +453,7 @@ export const PokerTable = ({
         <span>{`Active: ${folded.filter(f => !f).length}/${size}`}</span>
         <span data-testid="table-to-call">{`${t("table.toCall")} : ${toCallBB ?? currentBet} BB`}</span>
         {userIdx >= 0 && (
-          <span className="text-primary font-semibold">{seatLabel(userIdx, dealerIdx, size)}</span>
+          <span className="text-primary font-semibold">{seatLabel(userIdx, dealerIdx, size, absent)}</span>
         )}
       </div>
     </div>

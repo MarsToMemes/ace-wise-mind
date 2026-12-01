@@ -25,6 +25,21 @@ export function saveStacks(stacks: number[]) {
   try { localStorage.setItem(STACKS_KEY, JSON.stringify({ stacks })); } catch { /* stockage indisponible */ }
 }
 
+// ------------------------------------------------------------------ joueurs absents (D65)
+const ABSENT_KEY = "ace.absentSeats";
+
+/** Sièges absents gardés pour la table (même taille), sinon personne. */
+export function loadAbsent(size: number): boolean[] {
+  try {
+    const a = JSON.parse(localStorage.getItem(ABSENT_KEY) ?? "null");
+    if (Array.isArray(a) && a.length === size && a.every(x => typeof x === "boolean")) return a;
+  } catch { /* stockage indisponible ou abîmé */ }
+  return Array(size).fill(false);
+}
+export function saveAbsent(absent: boolean[]) {
+  try { localStorage.setItem(ABSENT_KEY, JSON.stringify(absent)); } catch { /* stockage indisponible */ }
+}
+
 // ------------------------------------------------------------------ recave
 const AUTO_REBUY_KEY = "ace.autoRebuy";
 

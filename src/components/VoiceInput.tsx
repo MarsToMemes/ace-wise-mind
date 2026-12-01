@@ -236,7 +236,7 @@ export const VoiceInput = ({ table, onApply, onUndo, canUndo, onNewHand }: Props
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">
-        {nextText ?? <>Au {street}, c'est à <b className="text-[hsl(150_68%_55%)]">{nextSeat === table.userIdx ? "toi" : seatLabel(nextSeat!, table.dealerIdx, table.size)}</b> de parler.</>}
+        {nextText ?? <>Au {street}, c'est à <b className="text-[hsl(150_68%_55%)]">{nextSeat === table.userIdx ? "toi" : seatLabel(nextSeat!, table.dealerIdx, table.size, table.absent)}</b> de parler.</>}
       </p>
 
       {entries.length > 0 && (

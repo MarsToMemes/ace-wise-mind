@@ -41,7 +41,7 @@ import { HandHistory } from "@/components/HandHistory";
 import { saveHand, type SavedHand } from "@/lib/handHistory";
 import { gapsOf, recordGaps, heroJustActed, endsOnHeroDecision, type Gap } from "@/lib/gapLog";
 import { loadSeat, saveSeat, nextHandSeat, seatNumber, type TableSeat } from "@/lib/tableSeat";
-import { loadStacks, saveStacks, rebuy, loadAutoRebuy, saveAutoRebuy, setSeatRemaining } from "@/lib/tableStacks";
+import { loadStacks, saveStacks, rebuy, loadAutoRebuy, saveAutoRebuy, setSeatRemaining, loadAbsent, saveAbsent } from "@/lib/tableStacks";
 import { settleLive, replayLive, type LiveHand } from "@/lib/liveHand";
 import { WinnerDialog, type PotToAsk } from "@/components/WinnerDialog";
 import { StacksPanel } from "@/components/StacksPanel";
@@ -91,7 +91,7 @@ import { getSeatPlayers, addStatsMany, loadPlayers, clearTable, addShownRecord, 
 import { RangeTrackerPanel } from "@/components/RangeTrackerPanel";
 import { FooterDisclaimer } from "@/components/FooterDisclaimer";
 import { trackPot } from "@/lib/potTracker";
-import { siteView, tableLabels } from "@/lib/siteView";
+import { siteView, tableLabels, blindSeats } from "@/lib/siteView";
 import { postflopContext } from "@/lib/postflopContext";
 import { pastHeroNodes, rememberSolver, nodeKey, selfStart, type PageFixed } from "@/lib/selfRangePage";
 import { useSelfRange } from "@/hooks/use-self-range";
@@ -132,6 +132,9 @@ const Index = () => {
   const [seatStacks, setSeatStacks] = useState<number[]>(() => loadStacks(initSeat?.size ?? 6));
   const [pendingSettle, setPendingSettle] = useState<{ pots: PotToAsk[]; leaveTable: boolean } | null>(null);
   useEffect(() => { saveStacks(seatStacks); }, [seatStacks]);
+  // joueurs absents (D65) : assis sans cartes, gardés d'une main à l'autre
+  const [absentSeats, setAbsentSeats] = useState<boolean[]>(() => loadAbsent(initSeat?.size ?? 6));
+  useEffect(() => { saveAbsent(absentSeats); }, [absentSeats]);
   // recave automatique (réglage gardé dans le navigateur)
   const [autoRebuy, setAutoRebuy] = useState<boolean>(() => loadAutoRebuy());
   useEffect(() => { saveAutoRebuy(autoRebuy); }, [autoRebuy]);
@@ -146,6 +149,7 @@ const Index = () => {
   const [geminiLoading, setGeminiLoading] = useState(false);
   const [reviewId, setReviewId] = useState<string | null>(null); // main rouverte depuis l'historique
   const liveSeat = useRef<TableSeat | null>(null); // table en cours, mise de côté pendant qu'on revoit une main
+  const liveAbsent = useRef<boolean[] | null>(null); // ses joueurs absents (D65)
   const [dockH, setDockH] = useState(0); // hauteur du panneau de décision (réglable), pour la marge en bas de page
   const [decisionOpen, setDecisionOpen] = useState<boolean>(() => {
     try { return localStorage.getItem("ace.decisionOpen") !== "0"; } catch { return true; }
@@ -154,7 +158,7 @@ const Index = () => {
     try { return localStorage.getItem("ace.advanced") === "1"; } catch { return false; }
   });
 
-  const userLabel = userIdx >= 0 && dealerIdx >= 0 ? seatLabel(userIdx, dealerIdx, tableSize) : "";
+  const userLabel = userIdx >= 0 && dealerIdx >= 0 ? seatLabel(userIdx, dealerIdx, tableSize, absentSeats) : "";
   const position = userLabel ? labelToPosition(userLabel) : "BTN";
   // Active opponents = seats not folded, excluding the user
   const activeSeats = folded.reduce((n, f) => n + (f ? 0 : 1), 0);
@@ -163,8 +167,9 @@ const Index = () => {
     activeSeats - (userIdx >= 0 && !folded[userIdx] ? 1 : 0),
   );
   // Heads-up (2 players): BTN posts SB, the other seat is BB
-  const sbIdx = dealerIdx >= 0 ? (tableSize === 2 ? dealerIdx : (dealerIdx + 1) % tableSize) : -1;
-  const bbIdx = dealerIdx >= 0 ? (tableSize === 2 ? (dealerIdx + 1) % 2 : (dealerIdx + 2) % tableSize) : -1;
+  const { sbIdx, bbIdx } = blindSeats(tableSize, dealerIdx, absentSeats);
+  // position simple d'un siège pour la bibliothèque ("" pour un absent ou sans bouton)
+  const posOfSeat = (i: number) => { const l = seatLabel(i, dealerIdx, tableSize, absentSeats); return l ? labelToPosition(l) : ""; };
 
   const board = useMemo(() => {
     const b = [...flop];
@@ -198,8 +203,8 @@ const Index = () => {
   }, [betweenHands, autoRebuy, seatStacks, userIdx]);
   // la main en cours, rejouée par le moteur de règles commun (docs/DECISIONS.md D1) : tapis restants, pots, règlement
   const liveHand = useMemo<LiveHand>(() => ({
-    tableSize, dealerIdx, userIdx, stacks: seatStacks, hole, board, actions: actionHistory, folded, shown: shownCards,
-  }), [tableSize, dealerIdx, userIdx, seatStacks, hole, board, actionHistory, folded, shownCards]);
+    tableSize, dealerIdx, userIdx, stacks: seatStacks, hole, board, actions: actionHistory, folded, shown: shownCards, absent: absentSeats,
+  }), [tableSize, dealerIdx, userIdx, seatStacks, hole, board, actionHistory, folded, shownCards, absentSeats]);
   const seatRemaining = useMemo(
     () => (tracked ? replayLive(liveHand).state.seats.map(s => Math.round(s.remainingBB * 10) / 10) : undefined),
     [tracked, liveHand],
@@ -235,7 +240,7 @@ const Index = () => {
     }
     const positionsMap: Record<number, string> = {};
     if (dealerIdx >= 0) {
-      for (let i = 0; i < tableSize; i++) positionsMap[i] = seatLabel(i, dealerIdx, tableSize);
+      for (let i = 0; i < tableSize; i++) positionsMap[i] = seatLabel(i, dealerIdx, tableSize, absentSeats);
     }
     const rangeReadout = inferRanges({
       actions: actionHistory,
@@ -351,7 +356,7 @@ const Index = () => {
   const emptyNode = useMemo(() => {
     if (currentStreet !== "Preflop" || hole.length < 2 || analyzerMode !== "cash" || dealerIdx < 0 || userIdx < 0) return null;
     return emptyNodeAdvice({
-      game: getSolverBaseGame(), seatPos: Array.from({ length: tableSize }, (_, i) => labelToPosition(seatLabel(i, dealerIdx, tableSize))),
+      game: getSolverBaseGame(), seatPos: Array.from({ length: tableSize }, (_, i) => posOfSeat(i)),
       heroSeat: userIdx, actions: actionHistory, stackBB: effStack, hand: handKey(hole),
       potBB: dynamicPot, toCallBB: userToCall, heroStackBB: effLeft, rake: CASH_RAKE,
     });
@@ -391,7 +396,7 @@ const Index = () => {
     const villainSeat = villainId ? Number(Object.keys(seatPlayers).find(k => seatPlayers[+k] === villainId) ?? -1) : -1;
     const { line, heroIsPfr, checkedToHero } = deriveLine(actionHistory, villainSeat, userIdx, potOpts);
     const heroPos = position;
-    const villainPos = villainSeat >= 0 && dealerIdx >= 0 ? labelToPosition(seatLabel(villainSeat, dealerIdx, tableSize)) : "";
+    const villainPos = villainSeat >= 0 && dealerIdx >= 0 ? posOfSeat(villainSeat) : "";
     const heroInPosition = villainPos ? !actsFirstPostflop(heroPos, villainPos) : ["BTN", "CO"].includes(heroPos);
     const cat = engine?.handClass?.hand_category;
     const score = engine?.score ?? 0;
@@ -420,7 +425,7 @@ const Index = () => {
   // === Conseiller de mises après le flop + entrée du solveur de fin de main (décision synthétique) ===
   // ce qui ne dépend pas du moment de la main (réutilisé pour rejouer tes décisions passées, D47)
   const pfFixed = useMemo<PageFixed>(() => ({
-    positions: Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? labelToPosition(seatLabel(i, dealerIdx, tableSize)) : "")),
+    positions: Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? posOfSeat(i) : "")),
     tableSize, userIdx, position, exploit, exploitMode: !!exploitSettings.mode, folded, analyzerMode,
   }), [tableSize, dealerIdx, userIdx, position, exploit, exploitSettings.mode, folded, analyzerMode]);
   const pfInput = useMemo(() => ({
@@ -584,7 +589,7 @@ const Index = () => {
     const seatMap = creditableSeats(getSeatPlayers(), userIdx);
     if (!actionHistory.length || !Object.keys(seatMap).length || dealerIdx < 0) return;
     const positions: Record<number, string> = {};
-    for (let i = 0; i < tableSize; i++) positions[i] = seatLabel(i, dealerIdx, tableSize);
+    for (let i = 0; i < tableSize; i++) positions[i] = seatLabel(i, dealerIdx, tableSize, absentSeats);
     const perSeat = countAnalyzedHand({
       actions: actionHistory,
       positions,
@@ -619,7 +624,8 @@ const Index = () => {
   const finishHand = () => {
     if (analyzerMode === "cash") {
       const saved = saveHand(
-        { tableSize, dealerIdx, userIdx, hole, flop, turn, river, folded, stack: heroStart, pot, call, actions: actionHistory, shown: shownCards },
+        { tableSize, dealerIdx, userIdx, hole, flop, turn, river, folded, stack: heroStart, pot, call, actions: actionHistory, shown: shownCards,
+          ...(absentSeats.some(Boolean) ? { absent: absentSeats } : {}) },
         { replaceId: reviewId ?? undefined },
       );
       if (saved) {
@@ -639,7 +645,8 @@ const Index = () => {
       // la table en cours est mise de côté ; si une main y était entamée, la suivante aura le bouton avancé
       const cur: TableSeat = { size: tableSize, dealer: dealerIdx, user: userIdx };
       const started = hole.length > 0 || flop.length > 0 || actionHistory.length > 0;
-      liveSeat.current = started ? nextHandSeat(cur) : cur;
+      liveSeat.current = started ? nextHandSeat(cur, absentSeats) : cur;
+      liveAbsent.current = absentSeats;
     }
     finishHand();
     setAppMode("analyzer"); setAnalyzerMode("cash");
@@ -649,6 +656,7 @@ const Index = () => {
     setDealerIdx(h.dealerIdx); setUserIdx(h.userIdx);
     setSeatMode(h.dealerIdx >= 0 && h.userIdx >= 0 ? "action" : h.dealerIdx >= 0 ? "user" : "dealer");
     setFolded(h.folded.length === h.tableSize ? h.folded : Array(h.tableSize).fill(false));
+    setAbsentSeats(h.absent?.length === h.tableSize ? h.absent : Array(h.tableSize).fill(false));
     setStack(h.stack); setPot(h.pot); setCall(h.call);
     setActionHistory(h.actions);
     setShownCards(h.shown ?? {});
@@ -664,7 +672,7 @@ const Index = () => {
   /** Libellé d'un siège : numéro comme sur Betclic, position, pseudo. */
   const stackLabel = (i: number) => [
     i === userIdx ? `Toi (siège ${seatNumber(i, userIdx, tableSize)})` : `Siège ${seatNumber(i, userIdx, tableSize)}`,
-    dealerIdx >= 0 ? seatLabel(i, dealerIdx, tableSize) : "",
+    dealerIdx >= 0 ? seatLabel(i, dealerIdx, tableSize, absentSeats) : "",
     i !== userIdx ? seatNames[i]?.name ?? "" : "",
   ].filter(Boolean).join(" · ");
 
@@ -678,7 +686,7 @@ const Index = () => {
         ? "Main pas finie : tapis inchangés. Corrige-les dans « Tapis des joueurs » si besoin."
         : "Actions impossibles dans cette main : tapis inchangés. Corrige-les dans « Tapis des joueurs » si besoin.");
     }
-    if (leaveTable) setSeatStacks(Array(tableSize).fill(100));
+    if (leaveTable) { setSeatStacks(Array(tableSize).fill(100)); setAbsentSeats(Array(tableSize).fill(false)); }
     finishHand();
     setHole([]); setFlop([]); setTurn(null); setRiver(null);
     setAiResult(null); setAiError(null);
@@ -687,8 +695,10 @@ const Index = () => {
       ? { size: tableSize, dealer: -1, user: -1 }
       : reviewId
         ? liveSeat.current ?? { size: tableSize, dealer: -1, user: -1 }
-        : nextHandSeat({ size: tableSize, dealer: dealerIdx, user: userIdx });
+        : nextHandSeat({ size: tableSize, dealer: dealerIdx, user: userIdx }, absentSeats);
     liveSeat.current = null;
+    if (reviewId && !leaveTable) setAbsentSeats(liveAbsent.current?.length === next.size ? liveAbsent.current : Array(next.size).fill(false));
+    liveAbsent.current = null;
     setTableSize(next.size); setDealerIdx(next.dealer); setUserIdx(next.user);
     setSeatMode(next.dealer < 0 ? "dealer" : next.user < 0 ? "user" : "action");
     setFolded(Array(next.size).fill(false));
@@ -707,6 +717,13 @@ const Index = () => {
   }, [tableSize, dealerIdx, userIdx, reviewId]);
 
   const handleSeatClick = (i: number) => {
+    if (seatMode === "absent") {
+      if (i === userIdx) { toast.error("Tu ne peux pas te mettre absent : choisis un autre siège."); return; }
+      const next = absentSeats.map((a, k) => (k === i ? !a : a));
+      if (next.filter(a => !a).length < 2) { toast.error("Il faut au moins deux joueurs présents."); return; }
+      setAbsentSeats(next);
+      return;
+    }
     if (seatMode === "fold") {
       setFolded(prev => {
         const next = [...prev];
@@ -743,7 +760,7 @@ const Index = () => {
   type VoiceSnap = { actionHistory: PlayerAction[]; folded: boolean[]; hole: string[]; flop: string[]; turn: string | null; river: string | null; pickMode: PickMode };
   const [voiceUndo, setVoiceUndo] = useState<VoiceSnap[]>([]);
   const voiceTable: VoiceTable = {
-    size: tableSize, dealerIdx, userIdx, actions: actionHistory, board, hole, folded, stack, stacks: tracked ? seatStacks : undefined,
+    size: tableSize, dealerIdx, userIdx, actions: actionHistory, board, hole, folded, absent: absentSeats, stack, stacks: tracked ? seatStacks : undefined,
     blinds: potFromActions && dealerIdx >= 0, startPot: potOpts.startPot ?? 0,
   };
   const applyVoice = (r: VoiceResult) => {
@@ -778,6 +795,7 @@ const Index = () => {
   const handleSizeChange = (s: TableSize) => {
     setTableSize(s);
     setSeatStacks(Array(s).fill(100));
+    setAbsentSeats(Array(s).fill(false));
     setDealerIdx(-1); setUserIdx(-1); setSeatMode("dealer");
     setFolded(Array(s).fill(false));
     setActionHistory([]);
@@ -1019,7 +1037,7 @@ const Index = () => {
                 headless
                 format={solverFormat}
                 hole={hole}
-                seatPos={Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? labelToPosition(seatLabel(i, dealerIdx, tableSize)) : ""))}
+                seatPos={Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? posOfSeat(i) : ""))}
                 heroSeat={userIdx}
                 actions={actionHistory}
                 stackBB={effStack}
@@ -1071,6 +1089,7 @@ const Index = () => {
                     potBB={tablePot}
                     stackBB={heroStart}
                     seatStacksBB={seatRemaining}
+                    absent={absentSeats}
                     onStackChange={tracked ? (i, v) => setSeatStacks(s => setSeatRemaining(s, seatRemaining ?? s, i, v)) : undefined}
                     seatAllInTo={stakes?.allInTo}
                     minRaiseTo={minRaiseTo}
@@ -1083,7 +1102,7 @@ const Index = () => {
                   {(river || actionHistory.some(a => a.amountBB >= effStack * 0.9)) && dealerIdx >= 0 && (
                     <ShowdownPanel
                       seats={showdownSeats(actionHistory, folded, userIdx)
-                        .map(i => ({ seat: i, label: seatLabel(i, dealerIdx, tableSize), name: seatPlayers[i] ? playerFiles[seatPlayers[i]]?.name : undefined }))}
+                        .map(i => ({ seat: i, label: seatLabel(i, dealerIdx, tableSize, absentSeats), name: seatPlayers[i] ? playerFiles[seatPlayers[i]]?.name : undefined }))}
                       values={shownCards}
                       onChange={(seat, text) => setShownCards(v => ({ ...v, [seat]: text }))}
                       hero={hole}
@@ -1166,7 +1185,7 @@ const Index = () => {
               {advanced && (
                 <section id="advanced-tools" aria-label="Options avancées" className="space-y-6">
                 <MyTablePanel
-                  seatLabels={Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? seatLabel(i, dealerIdx, tableSize) : ""))}
+                  seatLabels={Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? seatLabel(i, dealerIdx, tableSize, absentSeats) : ""))}
                   heroSeat={userIdx}
                   onChangeTable={newTable}
                 />
