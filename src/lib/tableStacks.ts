@@ -33,6 +33,14 @@ export function rebuy(stacks: number[], seat: number, to = DEFAULT_STACK): numbe
   return stacks.map((s, i) => (i === seat && s < to ? to : s));
 }
 
+/**
+ * Tapis corrigé à la main (D65) : tu tapes ce qui reste devant le joueur (comme sur la table de jeu) ; son tapis de
+ * départ de la main devient ce restant plus ce qu'il a déjà misé dans la main (rien entre deux mains).
+ */
+export function setSeatRemaining(starts: number[], remaining: number[], seat: number, remainingBB: number): number[] {
+  return starts.map((s, i) => (i === seat ? Math.round((Math.max(0, remainingBB) + Math.max(0, s - (remaining[i] ?? s))) * 100) / 100 : s));
+}
+
 /** Recave automatique au début d'une nouvelle main : ton tapis seulement, s'il est sous 100 bb. */
 export function withAutoRebuy(stacks: number[], hero: number, on: boolean): number[] {
   return on && hero >= 0 ? rebuy(stacks, hero) : stacks;

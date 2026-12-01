@@ -41,7 +41,7 @@ import { HandHistory } from "@/components/HandHistory";
 import { saveHand, type SavedHand } from "@/lib/handHistory";
 import { gapsOf, recordGaps, heroJustActed, endsOnHeroDecision, type Gap } from "@/lib/gapLog";
 import { loadSeat, saveSeat, nextHandSeat, seatNumber, type TableSeat } from "@/lib/tableSeat";
-import { loadStacks, saveStacks, rebuy, loadAutoRebuy, saveAutoRebuy } from "@/lib/tableStacks";
+import { loadStacks, saveStacks, rebuy, loadAutoRebuy, saveAutoRebuy, setSeatRemaining } from "@/lib/tableStacks";
 import { settleLive, replayLive, type LiveHand } from "@/lib/liveHand";
 import { WinnerDialog, type PotToAsk } from "@/components/WinnerDialog";
 import { StacksPanel } from "@/components/StacksPanel";
@@ -1071,6 +1071,7 @@ const Index = () => {
                     potBB={tablePot}
                     stackBB={heroStart}
                     seatStacksBB={seatRemaining}
+                    onStackChange={tracked ? (i, v) => setSeatStacks(s => setSeatRemaining(s, seatRemaining ?? s, i, v)) : undefined}
                     seatAllInTo={stakes?.allInTo}
                     minRaiseTo={minRaiseTo}
                     board={board}

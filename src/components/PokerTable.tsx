@@ -38,7 +38,7 @@ const ACT_TONE: Record<string, string> = {
 };
 
 export type TableSize = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export type SeatMode = "dealer" | "user" | "fold" | "action";
+export type SeatMode = "dealer" | "user" | "fold" | "action" | "stack";
 export type SimplePosition = "UTG" | "MP" | "CO" | "BTN" | "SB" | "BB";
 
 const LABELS_BY_SIZE: Record<TableSize, string[]> = {
@@ -107,16 +107,28 @@ interface Props {
   hole?: string[];
   /** Catégorie de ta main (« Pair », « Two Pair »…). */
   heroHand?: string;
+  /** Tapis corrigé à la main (D65) : ce qui reste devant le joueur, en bb. Absent : pas de mode « Tapis ». */
+  onStackChange?: (seatIdx: number, remainingBB: number) => void;
 }
 
 export const PokerTable = ({
   size, dealerIdx, userIdx, mode, folded, streetContribs, lastActions,
   currentBet, toCallBB, defaultRaise, onSeatClick, onRebuy, onPlayerAction, onModeChange, onSizeChange,
   tournamentState, seatStacksBB, seatAllInTo, minRaiseTo, levelTimerSec, flashMRatio, seatNames, street, potBB, stackBB,
-  board = [], hole = [], heroHand,
+  board = [], hole = [], heroHand, onStackChange,
 }: Props) => {
   const { t, lang } = useI18n();
   const [actionSeat, setActionSeat] = useState<number | null>(null);
+  const [stackSeat, setStackSeat] = useState<number | null>(null);
+  const [stackText, setStackText] = useState("");
+  const [stackError, setStackError] = useState(false);
+  const seatName = (i: number) => seatLabel(i, dealerIdx, size) || `siège ${seatNumber(i, userIdx, size)}`;
+  const submitStack = () => {
+    const v = parseFloat(stackText.replace(",", ".").trim());
+    if (stackSeat == null || !Number.isFinite(v) || v < 0) { setStackError(true); return; }
+    onStackChange?.(stackSeat, v);
+    setStackSeat(null);
+  };
 
   // ovale vertical ; dès que ton siège est choisi, la table tourne pour le mettre en bas
   const seats = Array.from({ length: size }, (_, i) => {
@@ -130,6 +142,12 @@ export const PokerTable = ({
   const prompt = dealerIdx < 0 ? t("table.clickDealer") : userIdx < 0 ? t("table.clickUser") : mode === "action" ? t("table.clickAction") : t("table.ready");
 
   const handleClick = (i: number) => {
+    if (mode === "stack") {
+      if (!onStackChange) return;
+      const cur = seatStacksBB?.[i] ?? (i === userIdx ? stackBB : undefined);
+      setStackSeat(i); setStackText(cur != null ? String(Math.round(cur * 10) / 10) : ""); setStackError(false);
+      return;
+    }
     if (mode === "action") {
       if (folded[i]) return;
       setActionSeat(i);
@@ -158,9 +176,31 @@ export const PokerTable = ({
           <button onClick={() => onModeChange("dealer")} className={cn("px-2.5 py-1 rounded transition flex items-center gap-1", mode === "dealer" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}><Crown className="w-3 h-3" /> {t("table.dealer")}</button>
           <button onClick={() => onModeChange("user")} className={cn("px-2.5 py-1 rounded transition flex items-center gap-1", mode === "user" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}><User className="w-3 h-3" /> {t("table.you")}</button>
           <button onClick={() => onModeChange("fold")} className={cn("px-2.5 py-1 rounded transition", mode === "fold" ? "bg-destructive text-destructive-foreground" : "text-muted-foreground")}>{t("table.fold")}</button>
+          {onStackChange && <button onClick={() => onModeChange("stack")} className={cn("px-2.5 py-1 rounded transition", mode === "stack" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Tapis</button>}
           <button onClick={() => onModeChange("action")} className={cn("px-2.5 py-1 rounded transition flex items-center gap-1", mode === "action" ? "bg-primary text-primary-foreground" : "text-muted-foreground")} title={t("table.clickAction")}><Coins className="w-3 h-3" /> {t("table.action")}</button>
         </div>
       </div>
+
+      {mode === "stack" && onStackChange && (
+        <div className="rounded-md border border-primary/40 bg-card/80 px-3 py-2 text-xs">
+          {stackSeat == null ? (
+            <p className="text-muted-foreground">Touche un siège pour corriger son tapis (ce qui reste devant lui).</p>
+          ) : (
+            <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); submitStack(); }}>
+              <label className="flex items-center gap-2">
+                <span className="text-muted-foreground">Tapis restant de {seatName(stackSeat)}</span>
+                <input autoFocus type="text" inputMode="decimal" value={stackText} aria-label={`Tapis restant de ${seatName(stackSeat)}`}
+                  onChange={e => { setStackText(e.target.value); setStackError(false); }}
+                  className="h-8 w-24 rounded-md border border-input bg-background px-2 tabular-nums" />
+                <span className="text-muted-foreground">bb</span>
+              </label>
+              <button type="submit" className="rounded-md border border-primary/60 px-2 py-1 text-primary hover:bg-primary/10">Valider</button>
+              <button type="button" onClick={() => setStackSeat(null)} className="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted">Annuler</button>
+              {stackError && <span className="w-full text-destructive">Tape un nombre de blindes (par exemple 87,5).</span>}
+            </form>
+          )}
+        </div>
+      )}
 
       <div className="px-7 sm:px-12 pt-4 pb-12">
       <div className="relative mx-auto w-full max-w-[400px] aspect-[3/4]">
