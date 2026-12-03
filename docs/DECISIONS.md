@@ -1573,3 +1573,50 @@ siège 3 petite blinde, toi grosse blinde, pot 1,5 ; tapis du CO corrigé à 87,
 
 **Limites.** La table du mode tournoi n'a pas les absents. Un absent déclaré en cours de main change les positions de la
 main en cours.
+
+---
+
+## D66 — Bibliothèque de flops (BTN contre BB, CO contre BB, SB contre BB) · provisoire · 2026-12-03
+
+**Demande (Remi).** Avoir au flop la stratégie d'un solveur pour les pots à deux joueurs les plus fréquents, sans
+calcul pendant la main.
+
+**1. Calcul (hors site).** GTOpen, sur le Mac, deux calculs en même temps (`scripts/flops_gtopen.py`). Les 22 100 flops
+se ramènent à 1 755 en échangeant les couleurs ; chacun est calculé jusqu'à 1 % du pot. Ranges de départ : celles de
+la bibliothèque préflop du site (`public/solver/cash100.json`, non modifiée). 100 bb (97,5 bb derrière), rake 5 %
+plafonné à 3 bb. Arbre : BTN ou CO contre BB (pot 5,5 bb) : la BB checke, le relanceur mise 33 ou 75 % ; SB contre BB
+(pot 5 bb) : la SB peut miser 33 ou 75 %, la BB aussi après un check ; relances à 60 % ; turn et river : mise 75 %,
+relance 60 %. Seule la stratégie du flop est gardée (pas de turn ni de river, pas d'EV).
+Résultats : BTN contre BB complet (pire flop 1,06 % du pot, 62 h de calcul) ; CO contre BB complet (médiane 0,90 %,
+pire 1,00 %, 43 h) ; SB contre BB lancé le 03/12 à 22 h 32.
+Écartés : des ranges d'adversaires réels (le suivi des joueurs voit trop peu de mains, et chaque range demande tout le
+calcul) ; garder la turn et la river (taille multipliée).
+
+**2. Seuil annoncé.** SB contre BB : arbre presque deux fois plus gros (2,0 millions de nœuds contre 1,1), donc 15 min au
+plus par flop au lieu de 7 ; précision visée inchangée (1 % du pot).
+
+**3. Format du site (phase 2).** `src/engines/flopLibrary.ts` : `canonFlop` (flop calculé + échange de couleurs),
+`encodeFlop` (format compact), `flopStrategy` (stratégie d'une main à une décision du flop), `loadFlop` (un fichier
+par flop, chargé seulement quand la main en a besoin). Conversion : `scripts/flops-compact.ts`. Fréquences au
+millième ; la dernière action est le reste. Les mains jumelles (même main à un échange près des couleurs absentes du
+board, ex. A♥8♦ et A♠8♦ sur A♣2♣2♦) reçoivent la moyenne de leurs stratégies : le solveur les laisse différer, jusqu'à
+50 points sur des décisions très rares (face à un tapis), et la réponse ne doit pas dépendre de la couleur.
+Écartés : stocker au centième (écart jusqu'à 1 point) ; recoloriser au moment de lire sans fichier canonique (deux
+échanges de couleurs à faire sur le site au lieu d'un).
+
+**Tests.** `flopLibrary.test.ts` (11), écrits avant le code et vus en échec : 22 100 flops → 1 755 (4, 12 ou 24 flops
+chacun), clé indépendante de l'ordre et des couleurs, échange de couleurs correct, aller-retour au format compact à
+0,1 point, flop recoloré = même stratégie, mains jumelles moyennées, main ou ligne absente → rien, mauvais flop refusé, fichier relu compressé ou en clair.
+Conversion vérifiée sur tous les fichiers : BTN contre BB 16,4 millions de stratégies relues, CO contre BB 11,4
+millions, aucune introuvable, plus grand écart 0,2 point (arrondis des fichiers bruts au millième).
+
+**4. Fichiers compressés (choix de Remi).** `public/flops/<spot>/<flop>.json.gz` : 18 Mo pour BTN contre BB et 13 Mo
+pour CO contre BB, au lieu de 65 et 46 Mo en clair ; environ 10 Ko chargés par main. `parseFlopBytes` décompresse dans
+le navigateur, ou lit le fichier en clair quand l'hébergeur l'a déjà décompressé en route (c'est le cas du serveur de
+développement, qui l'envoie avec « Content-Encoding: gzip »). Écartés : les fichiers en clair (dépôt GitHub trois fois
+plus lourd, pour toujours) ; un hébergement hors du dépôt (compte et mise en ligne à créer).
+Vérifié dans le navigateur local : K♥7♣2♦ chargé en 16 ms, A♠A♦ au BTN : 33 % 45 %, 75 % 55 % ; spot absent → rien,
+sans erreur de console ; construction du site réussie.
+
+**Ouvert.** Limite de taille de Lovable inconnue (vue à la publication). SB contre BB à convertir quand il sera fini.
+Affichage dans la Décision synthétique : phase 3, après aperçu.
