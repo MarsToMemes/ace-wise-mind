@@ -1618,5 +1618,24 @@ plus lourd, pour toujours) ; un hébergement hors du dépôt (compte et mise en 
 Vérifié dans le navigateur local : K♥7♣2♦ chargé en 16 ms, A♠A♦ au BTN : 33 % 45 %, 75 % 55 % ; spot absent → rien,
 sans erreur de console ; construction du site réussie.
 
-**Ouvert.** Limite de taille de Lovable inconnue (vue à la publication). SB contre BB à convertir quand il sera fini.
-Affichage dans la Décision synthétique : phase 3, après aperçu.
+**5. Affichage (phase 3, aperçu validé par Remi).** Au flop, la Décision synthétique prend la bibliothèque de flops
+avant le conseiller à règles (`lib/verdict.ts`, moteur « Bibliothèque de flops », code `FLOP_BIBLIOTHEQUE`) :
+l'action la plus fréquente, la répartition, la précision du flop et l'origine des ranges. `lib/flopLibSpot.ts` :
+`flopLibQuery` reconnaît le spot (cash, une seule relance préflop du BTN ou du CO, la BB seule à payer, tapis effectif
+de 75 à 125 bb, aucun autre joueur au flop) ; `flopLibAdvice` suit les actions du flop dans l'arbre calculé. Une mise
+d'une autre taille prend la mise calculée la plus proche en part du pot (remarque au-delà de 5 points d'écart), une
+relance prend la relance calculée (ou le tapis au-delà de 85 % du tapis restant), remarque au-delà de 25 % d'écart ;
+une ouverture autre que 2,5 bb est signalée. Avec une remarque, la source dit « approché » et le conseil est indicatif.
+Sinon, conseiller à règles comme avant, avec la raison écrite : `FLOP_HORS_BIBLIOTHEQUE` (3-bet, limp, pot à 3, autre
+place, autre profondeur, fichier absent), `LIGNE_HORS_ARBRE` (ex. la BB mise la première), `FLOP_MAIN_HORS_RANGE`,
+`FLOP_CHARGEMENT` (fichier en route), `PAS_TON_TOUR`. `hooks/use-flop-lib.ts` charge le fichier ; la page
+(`pages/Index.tsx`) le passe à `verdictOf`. Écartés : faire attendre la carte pendant le chargement (le conseil à
+règles reste affiché quelques millisecondes) ; refuser les tailles non calculées (presque toutes les mains réelles
+seraient exclues) ; garder la bibliothèque en position seulement (la BB a aussi ses décisions dans l'arbre).
+Tests : `flopLibSpot.test.ts` (16) et `flopLibVerdict.test.ts` (7), écrits avant le code et vus en échec ;
+`useFlopLib.test.ts` (1, chargement puis stratégie), écrit après le code. Les 6 fichiers lourds du solveur (endgame,
+multiway) dépassent leur temps pendant le calcul de SB contre BB (problème de charge connu) ; les autres : 780 réussis.
+Essai sur le site local : BTN, A♠A♦, check de la BB sur K♥7♣2♦ → MISE 75 % (4,1 BB), 45 % mise 33 % · 55 % mise 75 %.
+
+**Ouvert.** Limite de taille de Lovable inconnue (vue à la publication). SB contre BB à convertir et à ajouter dans
+`SPOTS` (`lib/flopLibSpot.ts`) quand il sera fini.

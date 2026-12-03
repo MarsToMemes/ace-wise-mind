@@ -12,6 +12,16 @@ import { defenseText } from "@/engines/allInDefense";
 import type { EndgameView, SolverPreflop } from "@/components/DecisionVerdict";
 import type { EngineLabel, SkipCode, SolverInfo } from "@/lib/decisionSource";
 import { TARGET_PCT } from "@/engines/endgame/solve";
+import type { FlopLibView } from "@/lib/flopLibSpot";
+
+/** Bibliothèque de flops (D66) telle que la page la lit : la stratégie, ou pourquoi elle ne répond pas. */
+export interface FlopLibEntry {
+  view: FlopLibView | null;
+  skip: SkipCode | null;
+  why: string | null;
+  /** Ta main, écrite pour la carte (« A♠A♦ »). */
+  hand?: string;
+}
 
 export interface VerdictInput {
   street: "Preflop" | "Flop" | "Turn" | "River";
@@ -25,6 +35,8 @@ export interface VerdictInput {
   endgame?: EndgameView;
   solverNote?: string | null;
   emptyNode?: EmptyNodeAdvice | null;
+  /** Bibliothèque de flops (D66) : au flop, passe avant le conseiller à règles quand elle répond. */
+  flopLib?: FlopLibEntry | null;
 }
 
 export interface Verdict {
@@ -54,11 +66,14 @@ const ENDGAME_VERB = (k: ActKind, label: string) =>
 /** Pourcentage arrondi à une décimale (la cote brute en a quatorze). */
 const pct1 = (x: number) => Math.round(x * 10) / 10;
 const bb = (x: number) => `${x >= 0 ? "+" : ""}${(Math.round(x * 10) / 10).toString().replace(".", ",")} bb`;
+const FLOP_VERB = (kind: string, label: string) =>
+  kind === "check" ? "CHECK" : kind === "fold" ? "FOLD" : kind === "call" ? "CALL" : kind === "bet" ? "MISE" : /^Tapis/.test(label) ? "TAPIS" : "RELANCE";
+const fr2 = (x: number) => x.toFixed(2).replace(".", ",");
 const SOLVER_VERB = (a: string) =>
   a === "F" ? "FOLD" : a === "X" ? "CHECK" : a === "C" ? "CALL" : a === "L" ? "LIMP" : a.startsWith("A") ? "TAPIS" : a.startsWith("R") ? "RELANCE" : a;
 
 /** La décision principale : solveur (préflop), solveur de fin de main, conseiller (postflop) ou moteur de base. null sans cartes. */
-export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, postflop, endgame, solverNote, emptyNode }: VerdictInput): Verdict | null {
+export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, postflop, endgame, solverNote, emptyNode, flopLib }: VerdictInput): Verdict | null {
   if (!engine) return null;
   const spr = pot > 0 ? stack / pot : 99;
   // ---------- la décision principale : solveur (préflop), conseiller (postflop) ou moteur de base
@@ -127,11 +142,30 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
     if (guardCall && defense) reasons.unshift(`Garde-fou : le solveur se couche ici avec les ranges qu'il prête à l'adversaire. ${defenseText(defense)}`);
     if (pick?.close) reasons.push(pick.close);
     if (!r.heroInRange) reasons.push("Ta main n'est presque jamais dans ta range ici : le résultat est indicatif.");
+  } else if (street === "Flop" && flopLib?.view) {
+    // bibliothèque de flops (D66) : stratégie de GTOpen calculée à l'avance pour ce flop
+    const fl = flopLib.view;
+    eng = "Bibliothèque de flops";
+    skip = "FLOP_BIBLIOTHEQUE";
+    source = `Bibliothèque de flops · ${fl.spotName} · 100 bb${fl.notes.length ? " · approché" : ""}`;
+    if (fl.notes.length) sourceTone = "text-sky-300 border-sky-500/50";
+    const main = fl.actions.reduce((b, a) => (a.freq > b.freq ? a : b), fl.actions[0]);
+    verb = FLOP_VERB(main.kind, main.label);
+    sizeLine = main.label;
+    mix = fl.actions.map(a => ({ label: a.label, pct: Math.round(a.freq * 100) })).filter(m => m.pct > 0);
+    const mainPct = Math.round(main.freq * 100);
+    handLine = flopLib.hand ? `${flopLib.hand} : ${mainPct} % ${main.label.replace(/ \(.*\)$/, "").toLowerCase()}` : "";
+    reasons = [
+      ...fl.notes,
+      `Stratégie du solveur GTOpen pour ce flop, calculée à l'avance (précision ${fr2(fl.exploitPct)} % du pot).`,
+      `Ranges de départ : bibliothèque préflop du site (${fl.ranges}), pas celles de ton adversaire.`,
+      mainPct < 100 ? "Stratégie mixte : le solveur alterne entre ces actions avec cette main." : "Le solveur joue cette main toujours de la même façon ici.",
+    ];
   } else if (street !== "Preflop" && postflop) {
     source = "Conseiller postflop";
     eng = "Conseiller à règles";
     // pourquoi le solveur n'a pas produit cette décision : code posé là où il s'est arrêté (S1)
-    skip = street === "Flop" ? "FLOP_NON_COUVERT"
+    skip = street === "Flop" ? flopLib?.skip ?? "FLOP_NON_COUVERT"
       : endgame?.guard ? "GARDE_FOU"
       : endgame?.skip ? endgame.skip
       : endgame?.status === "running" ? "CALCUL_EN_COURS"
@@ -145,6 +179,7 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
       source = "Conseiller postflop (garde-fou)";
       reasons = [endgame.guard, ...reasons.slice(0, 2)];
     }
+    if (street === "Flop" && flopLib?.why) reasons = [flopLib.why, ...reasons.slice(0, 2)];
     plan = postflop.plan;
     // face à un tapis : le rang de ta main dans ta range (c'est lui qui décide, D46), pas sa catégorie
     handLine = postflop.defense ? `Ta main : ${Math.round(100 * postflop.defense.percentile)}e centile de ta range` : `Ta main : ${ROLE_LABEL[postflop.role]}`;
@@ -184,5 +219,6 @@ export function verdictOf({ street, engine, polar, pot, toCall, stack, solver, p
   return { source, sourceTone, sourceHint, verb, sizeLine, mix, reasons, plan, handLine, context,
     engine: eng, skip, solverInfo,
     // conseil indicatif : tout sauf une solution finale (solveur convergé, calcul fini) ou la bibliothèque préflop
-    indicative: eng === "Solveur CFR" ? !(solverInfo && solverInfo.converged && !solverInfo.partial) : eng !== "Bibliothèque préflop" };
+    indicative: eng === "Solveur CFR" ? !(solverInfo && solverInfo.converged && !solverInfo.partial)
+      : eng === "Bibliothèque de flops" ? !!flopLib?.view?.notes.length : eng !== "Bibliothèque préflop" };
 }

@@ -3,12 +3,16 @@
 // vient de l'endroit exact où le solveur s'arrête (lib/postflopContext.ts, engines/endgame/solve.ts, le calcul en
 // arrière-plan), jamais d'une déduction après coup.
 
-export type EngineLabel = "Solveur CFR" | "Bibliothèque préflop" | "Conseiller à règles" | "Moteur de base" | "Approximation";
+export type EngineLabel = "Solveur CFR" | "Bibliothèque préflop" | "Bibliothèque de flops" | "Conseiller à règles" | "Moteur de base" | "Approximation";
 
 export type SkipCode =
   | "PREFLOP_BIBLIOTHEQUE"       // préflop : la bibliothèque précalculée répond (le CFR ne couvre que turn et river)
   | "PREFLOP_HORS_BIBLIOTHEQUE"  // préflop : pas de réponse de la bibliothèque pour cette ligne ou cette profondeur
   | "FLOP_NON_COUVERT"           // flop : aucun solveur
+  | "FLOP_BIBLIOTHEQUE"          // flop : la bibliothèque de flops précalculée répond (D66)
+  | "FLOP_HORS_BIBLIOTHEQUE"     // flop : situation absente de la bibliothèque de flops (spot, type de pot, profondeur)
+  | "FLOP_MAIN_HORS_RANGE"       // flop : ta main n'est pas dans la range calculée à cet endroit
+  | "FLOP_CHARGEMENT"            // flop : fichier du flop en chargement
   | "SANS_POSITION"              // bouton ou ton siège non placés : pas de conseil postflop
   | "ATTENTE_VRAIE_RANGE"        // le solveur attend ta vraie range (décisions passées rejouées, D47)
   | "MULTIWAY"                   // 3 joueurs ou plus, sans solveur multiway pour ce spot
@@ -30,6 +34,10 @@ export const SKIP_TEXT: Record<SkipCode, string> = {
   PREFLOP_BIBLIOTHEQUE: "préflop : bibliothèque précalculée (le solveur CFR ne couvre que la turn et la river)",
   PREFLOP_HORS_BIBLIOTHEQUE: "préflop : ligne ou profondeur absente de la bibliothèque",
   FLOP_NON_COUVERT: "flop : pas de solveur à cette street",
+  FLOP_BIBLIOTHEQUE: "flop : bibliothèque de flops précalculée (le solveur CFR ne couvre que la turn et la river)",
+  FLOP_HORS_BIBLIOTHEQUE: "flop : situation absente de la bibliothèque de flops",
+  FLOP_MAIN_HORS_RANGE: "flop : ta main n'est pas dans la range calculée à cet endroit",
+  FLOP_CHARGEMENT: "flop : bibliothèque de flops en chargement",
   SANS_POSITION: "bouton ou ton siège non placés",
   ATTENTE_VRAIE_RANGE: "en attente de ta vraie range (décisions passées rejouées)",
   MULTIWAY: "3 joueurs ou plus, pas de solveur pour ce spot",

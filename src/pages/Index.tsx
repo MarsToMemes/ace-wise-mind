@@ -95,6 +95,7 @@ import { siteView, tableLabels, blindSeats } from "@/lib/siteView";
 import { postflopContext } from "@/lib/postflopContext";
 import { pastHeroNodes, rememberSolver, nodeKey, selfStart, type PageFixed } from "@/lib/selfRangePage";
 import { useSelfRange } from "@/hooks/use-self-range";
+import { useFlopLib } from "@/hooks/use-flop-lib";
 import { VoiceInput } from "@/components/VoiceInput";
 import type { VoiceResult, VoiceTable } from "@/lib/voiceInput";
 
@@ -454,6 +455,8 @@ const Index = () => {
     skipReason: pastNodes?.length && !selfDone ? "ATTENTE_VRAIE_RANGE" : null,
   }), [pfInput, selfDone, selfRange.result, pastNodes]);
   const postflopAdvice = postflopCtx?.advice ?? null;
+  // bibliothèque de flops (D66) : stratégie précalculée au flop pour BTN ou CO contre BB, 100 bb
+  const flopLib = useFlopLib({ street: currentStreet, analyzerMode, positions: pfFixed.positions, userIdx, steps: potState.steps, board, hole, effStack });
   const selfRangeNote = selfRange.status === "running"
     ? `ta range est en calcul (${Math.round(selfRange.progress * 100)} %)`
     : selfRange.status === "done" && selfRange.result
@@ -927,7 +930,7 @@ const Index = () => {
   // équité et seuil (audit, bug 3, docs/DECISIONS.md D51)
   const verdict = verdictOf({ street: currentStreet, engine, polar: polarization, pot: dynamicPot, toCall: userToCall, stack: effLeft,
     solver: currentStreet === "Preflop" ? solverPreflop : null, postflop: postflopAdvice, endgame: endgameView,
-    solverNote: cashCover.note, emptyNode: currentStreet === "Preflop" ? emptyNode : null });
+    solverNote: cashCover.note, emptyNode: currentStreet === "Preflop" ? emptyNode : null, flopLib });
   const spot = verdict && !view.done ? spotSummary({ street: currentStreet, verdict, postflop: postflopAdvice, engine,
     emptyNode: currentStreet === "Preflop" ? emptyNode : null, pot: dynamicPot, toCall: userToCall, rake: analyzerMode === "cash" ? CASH_RAKE : null }) : null;
 
