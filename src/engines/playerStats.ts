@@ -463,8 +463,15 @@ export function familyOf(c: Counters): Family {
  */
 export function effectiveFamily(c: Counters): Family {
   const fam = familyOf(c);
-  if (isRecreational(fam)) return fam;
   const { profile } = classify(c);
+  // un LAG ferme est un régulier agressif ; un TAG ou un Nit que la famille rangeait parmi les récréatifs
+  // (VPIP 35 % et plus, agression sous 2,2) redevient régulier (D68, correction)
+  if (profile === "LAG") return "regAgressif";
+  if (isRecreational(fam)) {
+    if (profile === "TAG") return "regCompetent";
+    if (profile === "Nit") return "regSerre";
+    return fam;
+  }
   if (profile === "Station" || profile === "FishLimper") return "recPassif";
   if (profile === "FishAgressif" || profile === "Maniac") return "recAgressif";
   return fam;

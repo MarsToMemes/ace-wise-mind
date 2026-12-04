@@ -1800,3 +1800,17 @@ Tests : `src/test/conseilsFish.test.ts` (16), écrits avant le code et vus en é
 est « régulier compétent », pas « nit »). Suite complète : 888 réussis ; les tests lourds du solveur dépassent leur
 temps pendant le calcul de SB contre BB et passent relancés seuls. Aperçu (copie isolée, joueurs d'exemple) montré à
 Remi avant le commit.
+
+**Correction (famille d'un LAG large).** Constat en passant les mains de Remi dans le classificateur : un joueur à VPIP
+38 %, PFR 25 %, agression 1,8 avait le profil « LAG » mais la famille « Récréatif passif », car la famille (`familyOf`)
+range parmi les récréatifs tout VPIP de 35 % et plus, et parmi les passifs toute agression sous 2,2 (sauf 3-bet 9 % et
+plus ou VPIP 45 % et plus avec beaucoup de relances). `effectiveFamily` : un **LAG ferme est toujours un régulier
+agressif** ; un TAG ou un Nit que la famille rangeait parmi les récréatifs redevient régulier compétent ou régulier serré ;
+sinon rien ne change (fish, moins de 15 mains). Conséquences : HUD et fiche (« Reg agro »), sélection de table (un LAG
+à ta droite n'est plus un fish), garde-fou anti-bluff (ne bloque plus les bluffs contre un LAG).
+Écartés : changer les seuils de `familyOf` (deux règles à garder d'accord au lieu d'une) ; faire suivre le profil à la
+famille dans tous les cas (un TAG que la famille voit « régulier agressif » à cause de son 3-bet garde cette nuance).
+Tests : `src/test/familleLag.test.ts` (9), écrits avant le code et vus en échec ; un test corrigé pour suivre le plan (le
+LAG synthétique était déjà dans une famille de régulier). Profils d'exemple sortis dans `src/test/profilsSynth.ts`.
+Suite complète : 896 réussis ; tests lourds du solveur en dépassement de temps pendant le calcul de SB contre BB, qui
+passent relancés seuls. Aperçu (copie isolée) montré à Remi avant le commit.
