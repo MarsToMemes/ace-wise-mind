@@ -3,7 +3,7 @@ import { Download, History, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SUIT_SYMBOLS, parseCard } from "@/lib/pokerEngine";
-import { exportHands, HISTORY_EVENT, clearHands, deleteHand, loadHands, summarizeLine, type SavedHand } from "@/lib/handHistory";
+import { exportHands, HISTORY_EVENT, clearHands, deleteHand, historyStatus, loadHands, markExported, summarizeLine, type SavedHand } from "@/lib/handHistory";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { GAPS_EVENT, clearGaps, exportGaps, loadGaps, type GapEntry } from "@/lib/gapLog";
@@ -122,6 +122,7 @@ function GapList({ hands, onReview }: { hands: SavedHand[]; onReview: (h: SavedH
 /** Bouton « Historique » et panneau latéral des mains enregistrées. */
 export function HandHistory({ onReview }: { onReview: (h: SavedHand) => void }) {
   const hands = useHands();
+  const status = historyStatus(hands);
   const gapCount = useGaps().length;
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<string | null>(null);
@@ -146,7 +147,7 @@ export function HandHistory({ onReview }: { onReview: (h: SavedHand) => void }) 
           <SheetTitle className="display text-xl">Historique des mains</SheetTitle>
           <SheetDescription className="text-xs">
             {hands.length
-              ? `${hands.length} main${hands.length > 1 ? "s" : ""}, gardée${hands.length > 1 ? "s" : ""} dans ce navigateur.`
+              ? `${hands.length} main${hands.length > 1 ? "s" : ""}, gardée${hands.length > 1 ? "s" : ""} dans ce navigateur (au plus ${status.max.toLocaleString("fr-FR")} : au-delà, la plus ancienne part).`
               : "Gardé dans ce navigateur."}
           </SheetDescription>
         </SheetHeader>
@@ -212,8 +213,17 @@ export function HandHistory({ onReview }: { onReview: (h: SavedHand) => void }) 
             )}
 
             {hands.length > 0 && (
-              <div className="flex items-center justify-between gap-2 border-t border-border/50 px-5 py-3">
-                <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => download(exportHands(), "mains")}>
+              <div className={cn("border-t border-border/50 px-5 pt-3 text-xs leading-relaxed",
+                status.nearlyFull ? "text-amber-300" : "text-muted-foreground")}>
+                {status.sinceExport > 0
+                  ? `${status.sinceExport} main${status.sinceExport > 1 ? "s" : ""} pas encore exportée${status.sinceExport > 1 ? "s" : ""}${status.exportedAt ? ` depuis ton export du ${when(status.exportedAt)}` : ""}.`
+                  : `Mains toutes exportées (dernier export : ${when(status.exportedAt!)}).`}
+                {status.nearlyFull && ` Historique presque plein (${status.count} sur ${status.max.toLocaleString("fr-FR")}) : exporte avant que les plus anciennes partent.`}
+              </div>
+            )}
+            {hands.length > 0 && (
+              <div className="flex items-center justify-between gap-2 px-5 py-3">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => { download(exportHands(), "mains"); markExported(); }}>
                   <Download className="h-3.5 w-3.5" /> Exporter les mains
                 </Button>
                 <Button variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-destructive"

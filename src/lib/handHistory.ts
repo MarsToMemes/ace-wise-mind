@@ -3,8 +3,13 @@ import { seatLabel, type TableSize } from "@/components/PokerTable";
 
 /** Historique des mains saisies sur le site, gardé dans le navigateur (pas de compte, pas de serveur). */
 export const HISTORY_KEY = "ace.handHistory";
-export const HISTORY_MAX = 500;
+/** D71 : 2 000 mains (environ 2,3 Mo ; le navigateur en accepte environ 5). Au-delà, la plus ancienne part. */
+export const HISTORY_MAX = 2000;
 export const HISTORY_EVENT = "ace:hand-history";
+/** Date du dernier export (ms), pour compter les mains pas encore exportées. */
+export const EXPORTED_KEY = "ace.handHistory.exportedAt";
+/** Un rappel d'export toutes les EXPORT_STEP mains pas encore exportées. */
+export const EXPORT_STEP = 200;
 
 /** Tout ce qu'il faut pour remettre une main dans l'analyseur. */
 export interface HandSnapshot {
@@ -50,13 +55,25 @@ export function loadHands(): SavedHand[] {
 }
 
 function write(list: SavedHand[]) {
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
-  } catch { /* stockage plein ou indisponible */ }
+  // place du navigateur pleine : on retire les plus anciennes (un dixième à la fois) jusqu'à ce que ça rentre,
+  // pour ne jamais perdre la main qu'on vient de jouer
+  let keep = list.slice(0, HISTORY_MAX);
+  for (;;) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(keep));
+      break;
+    } catch {
+      if (keep.length <= 1) break; // stockage indisponible
+      keep = keep.slice(0, Math.max(1, Math.floor(keep.length * 0.9)));
+    }
+  }
   try { window.dispatchEvent(new Event(HISTORY_EVENT)); } catch { /* hors navigateur */ }
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Une main mérite d'être gardée : les deux cartes du joueur et au moins une action saisie. */
+export const worthSaving = (snap: HandSnapshot) => snap.hole.length === 2 && snap.actions.length > 0;
 
 /**
  * Enregistre une main (il faut au moins les deux cartes du joueur).
@@ -124,4 +141,35 @@ export function summarizeLine(h: HandSnapshot): string {
 /** L'historique en JSON (export sur un clic) : toutes les mains gardées dans ce navigateur, telles qu'enregistrées. */
 export function exportHands(): string {
   return JSON.stringify({ version: 1, exportedAt: Date.now(), hands: loadHands() }, null, 1);
+}
+
+/** Note la date d'un export (par défaut maintenant). */
+export function markExported(at = Date.now()) {
+  try { localStorage.setItem(EXPORTED_KEY, String(at)); } catch { /* stockage indisponible */ }
+  try { window.dispatchEvent(new Event(HISTORY_EVENT)); } catch { /* hors navigateur */ }
+}
+
+function exportedAt(): number | null {
+  try {
+    const v = Number(localStorage.getItem(EXPORTED_KEY));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch { return null; }
+}
+
+export interface HistoryStatus { count: number; max: number; sinceExport: number; exportedAt: number | null; nearlyFull: boolean }
+
+/** État de l'historique : nombre de mains, mains pas encore exportées, presque plein (80 % et plus). */
+export function historyStatus(hands: SavedHand[] = loadHands()): HistoryStatus {
+  const at = exportedAt();
+  return {
+    count: hands.length, max: HISTORY_MAX, exportedAt: at,
+    sinceExport: at === null ? hands.length : hands.filter(h => h.at > at).length,
+    nearlyFull: hands.length >= HISTORY_MAX * 0.8,
+  };
+}
+
+/** Rappel affiché toutes les 200 mains pas encore exportées, sinon null. */
+export function exportReminder(sinceExport: number): string | null {
+  if (sinceExport <= 0 || sinceExport % EXPORT_STEP !== 0) return null;
+  return `${sinceExport} mains pas encore exportées : Historique → Exporter les mains, pour les garder dans un fichier.`;
 }

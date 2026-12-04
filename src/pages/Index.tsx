@@ -38,7 +38,7 @@ import { JamFoldPanel } from "@/components/JamFoldPanel";
 import { DecisionVerdict } from "@/components/DecisionVerdict";
 import { ResizableDock } from "@/components/ResizableDock";
 import { HandHistory } from "@/components/HandHistory";
-import { saveHand, type SavedHand } from "@/lib/handHistory";
+import { exportReminder, historyStatus, saveHand, worthSaving, type HandSnapshot, type SavedHand } from "@/lib/handHistory";
 import { gapsOf, recordGaps, heroJustActed, endsOnHeroDecision, type Gap } from "@/lib/gapLog";
 import { loadSeat, saveSeat, nextHandSeat, seatNumber, type TableSeat } from "@/lib/tableSeat";
 import { loadStacks, saveStacks, rebuy, loadAutoRebuy, saveAutoRebuy, setSeatRemaining, loadAbsent, saveAbsent } from "@/lib/tableStacks";
@@ -635,11 +635,14 @@ const Index = () => {
    *  Une main rouverte depuis l'historique est mise à jour, et n'est pas comptée une seconde fois. */
   const finishHand = () => {
     if (analyzerMode === "cash") {
-      const saved = saveHand(
-        { tableSize, dealerIdx, userIdx, hole, flop, turn, river, folded, stack: heroStart, pot, call, actions: actionHistory, shown: shownCards,
-          ...(absentSeats.some(Boolean) ? { absent: absentSeats } : {}) },
-        { replaceId: reviewId ?? undefined },
-      );
+      const snap: HandSnapshot = { tableSize, dealerIdx, userIdx, hole, flop, turn, river, folded, stack: heroStart, pot, call, actions: actionHistory, shown: shownCards,
+        ...(absentSeats.some(Boolean) ? { absent: absentSeats } : {}) };
+      // D71 : une main sans aucune action saisie n'est pas gardée (rien à revoir ni à compter)
+      const saved = worthSaving(snap) ? saveHand(snap, { replaceId: reviewId ?? undefined }) : null;
+      if (saved && !reviewId) {
+        const reminder = exportReminder(historyStatus().sinceExport);
+        if (reminder) toast.info(reminder);
+      }
       if (saved) {
         // main laissée au moment où le joueur devait agir : le conseil affiché compte aussi
         if (endsOnHeroDecision(actionHistory, userIdx)) for (const g of gapsNow) handGaps.current.set(g.key, g);

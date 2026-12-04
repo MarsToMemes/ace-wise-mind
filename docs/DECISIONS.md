@@ -1867,3 +1867,28 @@ d'exemple compte comme payeur, abattage 40 %, d'où un tapis de 300 bb pour test
 `src/test/actionContreLuiAffichage.test.tsx` (3), écrit après le code. Suite complète : 925 réussis ; tests lourds du
 solveur en dépassement de temps pendant le calcul de SB contre BB (`endgame` passe avec un délai de 30 s, et échoue
 aussi sans ces changements). Aperçu (copie isolée, 4 situations contre un fish agressif) montré à Remi avant le commit.
+
+## D71 — Historique des mains : 2 000 mains, jamais perdues faute de place, rappel d'export · retenu · 2026-12-04
+
+**Pourquoi.** Remi a vu l'historique bloqué à 500 mains : au-delà, la plus ancienne était effacée sans prévenir, et si
+la place du navigateur manquait, l'écriture échouait en silence (la main jouée n'était pas enregistrée du tout).
+`lib/handHistory.ts` :
+- **Seuil annoncé : `HISTORY_MAX` passe de 500 à 2 000 mains.** Une main pèse environ 1,15 Ko (mesuré sur ses
+  exports : 385 mains pour 446 Ko), soit environ 2,3 Mo ; le navigateur accepte environ 5 Mo par site.
+- Place pleine : `write` retire les plus anciennes, un dixième à la fois, jusqu'à ce que la liste rentre ; la main
+  qu'on vient de jouer est toujours gardée.
+- Rappel : `markExported` note la date de l'export (clé `ace.handHistory.exportedAt`), `historyStatus` compte les mains
+  pas encore exportées et signale « presque plein » à 80 %. Le panneau Historique l'affiche au-dessus du bouton
+  « Exporter les mains » (en ambre quand c'est presque plein). **Seuil annoncé : un message toutes les 200 mains pas
+  exportées (`EXPORT_STEP`)**, à la fin d'une main.
+- `worthSaving` : une main sans aucune action saisie (deux cartes seulement) n'est plus gardée ; 71 des 878 mains
+  exportées par Remi étaient dans ce cas. Ses lacunes ne sont plus notées non plus (aucune décision saisie).
+- L'export reste complet (mains non finies comprises) : c'est l'analyse qui les écarte.
+Écartés : stockage IndexedDB (sans limite pratique, mais réécriture plus large du stockage) ; export automatique
+(un navigateur ne peut pas écrire un fichier sans clic) ; envoyer les mains sur un serveur (aucun compte, rien n'est
+envoyé). Fusion des exports en un seul fichier : faite hors du site, sur le Mac de Remi, par un script local (ses mains
+ne vont pas dans le dépôt).
+Tests : `src/test/historiquePlus.test.tsx` (8), écrits avant le code et vus en échec ; `handHistory.test.ts` : le test
+de la limite écrit d'un coup un historique plein (2 000 enregistrements un par un seraient trop lents). Tests de
+l'historique, de l'export, des lacunes : 48 réussis ; types vérifiés. Aperçu (copie isolée, 1 640 mains d'exemple)
+montré à Remi.

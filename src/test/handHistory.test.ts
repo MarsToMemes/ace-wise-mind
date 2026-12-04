@@ -44,8 +44,11 @@ describe("historique des mains", () => {
     expect(list[0].at).toBe(1000);
   });
 
-  it("garde au plus les 500 dernières mains", () => {
-    for (let i = 0; i < HISTORY_MAX + 3; i++) saveHand(hand(), { at: i });
+  it("garde au plus les HISTORY_MAX dernières mains", () => {
+    // D71 : historique déjà plein écrit d'un coup (2 000 enregistrements un par un seraient trop lents)
+    const full = Array.from({ length: HISTORY_MAX }, (_, i) => ({ ...hand(), id: `h${i}`, at: i, hero: "BTN" })).reverse();
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(full));
+    for (let i = 0; i < 3; i++) saveHand(hand(), { at: HISTORY_MAX + i });
     const list = loadHands();
     expect(list).toHaveLength(HISTORY_MAX);
     expect(list[0].at).toBe(HISTORY_MAX + 2);
