@@ -1693,7 +1693,7 @@ panneau affiché ; la main complète a été vérifiée sur l'aperçu, pas sur l
 **À venir.** Étape 3, à décider : le compte dans la Décision synthétique à la river, avec un filtre « population »
 qui ne limite pas les bluffs.
 
-## D68 — Profils des joueurs : fish, limpeurs, tags secondaires · en cours (phases 0 et 1) · 2026-12-04
+## D68 — Profils des joueurs : fish, limpeurs, tags secondaires · retenu (phases 0 à 4) · 2026-12-04
 
 **Pourquoi.** Cahier des charges de Remi après la vidéo « Kill Tilt » : le classifieur (`classify`,
 `engines/playerStats.ts`, `gi` dans le site publié) donne une seule étiquette parmi 7 et se trompe sur plusieurs
