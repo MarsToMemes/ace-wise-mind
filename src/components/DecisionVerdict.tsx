@@ -1,4 +1,5 @@
 import type { ExploitPlan } from "@/engines/exploitPlan";
+import type { BlockerAdvice } from "@/lib/blockerAdvice";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -83,6 +84,8 @@ interface Props {
   verdict?: Verdict | null;
   /** Fiche commune de la situation (lib/spotSummary.ts) : équité et seuil, avec et sans rake. */
   spot?: SpotSummary | null;
+  /** Ligne « Bloqueurs » (D73) : tes cartes en font-elles un bon bluff ? L'action ne change pas. */
+  blockers?: BlockerAdvice | null;
 }
 
 const VERB_STYLE = (verb: string) =>
@@ -106,7 +109,12 @@ const requiredLine = (req: number, spot?: SpotSummary | null) =>
   `${pctFr(req)}${spot?.rakeLabel ? ` (rake ${spot.rakeLabel} compté)` : ""}${spot?.requiredNoRakePct != null && spot.rakeLabel ? ` · ${pctFr(spot.requiredNoRakePct)} sans rake` : ""}`;
 
 
-export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stack, solver, postflop, endgame, exploit, format, onFormat, solverNote, rake, rangeSource, emptyNode, verdict, spot }: Props) => {
+const BLOCKER_TONE: Record<BlockerAdvice["tone"], string> = {
+  bon: "border-emerald-500/40 text-emerald-300", mauvais: "border-destructive/40 text-destructive",
+  neutre: "border-border text-muted-foreground", payeur: "border-amber-500/40 text-amber-300",
+};
+
+export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stack, solver, postflop, endgame, exploit, format, onFormat, solverNote, rake, rangeSource, emptyNode, verdict, spot, blockers }: Props) => {
   if (!engine) {
     return (
       <Card className="glass-panel p-5 border-primary/30 text-center text-muted-foreground text-sm">
@@ -246,6 +254,13 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
           {ex && ex.items.length === 0 && <p className="text-xs text-muted-foreground">Aucun exploit ici. Associe les sièges à tes fiches (Ma table) pour des ajustements contre ce joueur.</p>}
           {!exploit.mode && <p className="text-xs text-muted-foreground">Mode exploit coupé : conseil GTO pur.</p>}
         </div>
+      )}
+
+      {/* Bloqueurs (D73) */}
+      {blockers && (
+        <p data-testid="blockers-line" className={`rounded-md border bg-background/60 px-3 py-2 text-xs leading-relaxed ${BLOCKER_TONE[blockers.tone]}`}>
+          {blockers.text}
+        </p>
       )}
 
       {/* Plan */}

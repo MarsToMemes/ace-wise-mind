@@ -73,7 +73,8 @@ import { useMultiwaySolve, type MultiwayJob } from "@/hooks/use-multiway-solve";
 import { multiwayRoute } from "@/engines/multiway/route";
 import { spotKey } from "@/engines/multiway/spotCache";
 import { bluffGuard } from "@/engines/endgame/guard";
-import { exploitPlan } from "@/engines/exploitPlan";
+import { exploitPlan, PLAN_SIZES } from "@/engines/exploitPlan";
+import { blockerAdvice } from "@/lib/blockerAdvice";
 import { useSolverBase } from "@/hooks/use-solver-base";
 import { cashCoverage, CASH_DEPTHS, getSolverBaseGame } from "@/engines/solverSpots";
 import { lineRanges, type LinePotType } from "@/engines/lineRanges";
@@ -428,7 +429,7 @@ const Index = () => {
       street: currentStreet, heroStrength, heroInPosition, heroIsPfr, isBB: heroPos === "BB",
       pot: dynamicPot, toCall: userToCall, stackLeft: effLeft, line, counters: villainFile.counters, shown: villainFile.shown,
     }) : null;
-    return { ...res, plan, realOpponents, villainSeat, villainFile, villainId: exploitSettings.villainId, resolvedId: villainId, autoName: autoId ? playerFiles[autoId]?.name : undefined };
+    return { ...res, plan, heroStrength, realOpponents, villainSeat, villainFile, villainId: exploitSettings.villainId, resolvedId: villainId, autoName: autoId ? playerFiles[autoId]?.name : undefined };
   }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents, dynamicPot, effLeft, userToCall]);
 
   // === Conseiller de mises après le flop + entrée du solveur de fin de main (décision synthétique) ===
@@ -463,6 +464,12 @@ const Index = () => {
     skipReason: pastNodes?.length && !selfDone ? "ATTENTE_VRAIE_RANGE" : null,
   }), [pfInput, selfDone, selfRange.result, pastNodes]);
   const postflopAdvice = postflopCtx?.advice ?? null;
+  // D73 : ligne « Bloqueurs » (bluff envisagé à la turn ou à la river, coup à deux) ; l'action ne change pas
+  const blockers = useMemo(() => blockerAdvice({
+    street: currentStreet, heroStrength: exploit.heroStrength, opponents: exploit.realOpponents, toCall: userToCall, hole, board,
+    villain: postflopCtx?.blockerRange, betPct: PLAN_SIZES.bluff * 100,
+    villainCallsTooMuch: exploit.villainFile ? effectiveFamily(exploit.villainFile.counters) === "recPassif" : false,
+  }), [currentStreet, exploit, userToCall, hole, board, postflopCtx]);
   // bibliothèque de flops (D66) : stratégie précalculée au flop pour BTN ou CO contre BB, 100 bb
   const flopLib = useFlopLib({ street: currentStreet, analyzerMode, positions: pfFixed.positions, userIdx, steps: potState.steps, board, hole, effStack });
   const selfRangeNote = selfRange.status === "running"
@@ -977,6 +984,7 @@ const Index = () => {
       rake={analyzerMode === "cash" ? CASH_RAKE : null}
       emptyNode={currentStreet === "Preflop" ? emptyNode : null}
       rangeSource={postflopCtx ? [postflopCtx.rangeSource, selfRangeNote].filter(Boolean).join(" · ") : null}
+      blockers={blockers}
       exploit={{
         mode: exploitSettings.mode,
         items: exploit.items,

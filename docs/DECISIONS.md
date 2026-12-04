@@ -1914,3 +1914,37 @@ Aperçu sur les vraies mains de Remi (235 flops où il était encore dans le cou
 (51), pot limpé (46), plusieurs joueurs qui payent (26), limp puis relance (21), SB contre BB (13, en cours de calcul).
 Tests : `src/test/lacunesFlop.test.ts` (10), écrits avant le code et vus en échec (8 sur 10) ; tests de la bibliothèque
 de flops et des lacunes : 68 réussis ; types et lint vérifiés.
+
+## D73 — Bloqueurs pour choisir ses bluffs · phases 1 et 2 · retenu · 2026-12-04
+
+**Pourquoi.** Idée de la vidéo Kill Tilt du Main Event des KTPS (5-bet avec un as en bloqueur, bluff avec des cartes qui
+retirent les tirages, call avec le 9♠ qui retire des couleurs). Un bon bluff retire à l'adversaire des mains qui
+paient et lui laisse celles qui se couchent.
+`engines/bluffBlockers.ts`, `bluffBlockers({ hero, board, villain, betPct })` : sur la range de l'adversaire AVANT tes
+cartes (turn ou river), chaque main reçoit une part de call ; on compte ce que tes cartes retirent.
+- **Seuils annoncés.** River : top paire et mieux paient toujours ; autre paire : toujours jusqu'à 50 % du pot
+  (`SMALL_BET`), une fois sur deux jusqu'à 75 % (`BIG_BET`), jamais au-delà ; pas de paire : se couche. Turn : une
+  paire et mieux, ou un tirage de 8 outs et plus (`DRAW_OUTS`), paient. Verdict « bon » si tu retires au moins
+  5 points (`BLOCKER_EDGE`) de plus de mains qui paient que de mains qui se couchent, « mauvais » à l'inverse,
+  « neutre » entre les deux.
+- Résultat : part de sa range qui paie sans et avec tes cartes, part retirée de ses calls et de ses folds, familles
+  touchées (couleurs, quintes, brelans, deux paires, paires ; tirages ratés, petites paires, mains sans valeur).
+Écartés : recalculer l'équité ou résoudre le spot (le solveur de turn et de river tient déjà compte de tes cartes) ;
+noter selon la seule présence d'un as (le verdict dépend de la range : sur K♥9♥4♥-2♣-7♦, contre une BB qui a payé
+flop et turn, l'as de cœur retire surtout ses tirages couleur ratés, qui se couchent, et sort « mauvais »).
+Tests : `src/test/bloqueurs.test.ts` (9), écrits avant le code et vus en échec (module absent) ; un test corrigé
+avant le code (la range d'exemple des V-10 ne contenait presque pas le V♣ ni le 10♣ du héros). Tests voisins (compte
+des combinaisons, suivi de range) : 28 réussis ; types et lint vérifiés. Rien n'est affiché pour l'instant (phase 2).
+**Phase 2 (affichage).** `lib/blockerAdvice.ts`, `blockerAdvice` : une ligne « Bloqueurs » dans la Décision
+synthétique (`components/DecisionVerdict.tsx`, data-testid `blockers-line`), seulement à la turn et à la river, en
+tête-à-tête, avec une main faible ou un tirage (raté), quand personne n'a misé avant toi. Taille de bluff supposée :
+celle de « Action contre lui » (`PLAN_SIZES.bluff`, 50 % du pot). Texte : verdict, part retirée de ses calls et de ses
+folds, famille la plus touchée (combinaisons arrondies à l'unité), « il paie X % au lieu de Y % ». Contre un récréatif
+passif (famille `recPassif`) : « pas de bluff, bloqueurs ou pas ». Sa range sans tes cartes vient de
+`lib/postflopContext.ts` (`blockerRange` : même filtre de ligne que sa range, sans retirer tes cartes). L'action du
+cadre de gauche ne change pas.
+Tests : `src/test/bloqueursAffichage.test.tsx` (13), écrits avant le code et vus en échec (module absent). Tests du
+panneau, du contexte après le flop et des bloqueurs : 24 fichiers, 126 réussis ; types et lint vérifiés. Aperçu (copie
+isolée, trois mains rejouées depuis l'historique sur K♥9♥4♥-2♣-7♦, BB qui checke la river) : A♥3♠ « mauvais bluff »
+(12 tirages ratés sur 37 retirés), Q♠V♣ « mauvais bluff », A♣2♦ (paire de 2, main moyenne) sans ligne. Les combinaisons
+étaient d'abord affichées avec une décimale (« 12,3 sur 37,2 ») : arrondies à l'unité après l'aperçu.

@@ -48,6 +48,8 @@ export interface PostflopContext {
   rangeSource: string; multiway: MultiwayJob | null;
   /** Ta range de départ (ligne préflop), avant les filtres de ligne : le départ de ta vraie range. */
   heroStart: Combo[];
+  /** Sa range à ce moment, AVANT de retirer tes cartes : pour les bloqueurs (D73) ; null sans adversaire identifié. */
+  blockerRange: Combo[] | null;
 }
 
 export function postflopContext(inp: PostflopContextInput): PostflopContext | null {
@@ -129,6 +131,8 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
     };
     villainRange = filterByLine(villainRange, board, villainLine);
     if (vSeat >= 0) villainRange = thisStreet(villainRange, vSeat);
+    // D73 : la même range sans retirer tes cartes, pour compter ce que tes cartes lui retirent
+    const blockerRange = vSeat >= 0 ? thisStreet(filterByLine(villainBase, board, villainLine), vSeat) : null;
     // autres adversaires encore dans le coup (pot à 3 ou plus) : chacun avec sa range préflop puis sa ligne
     const raiserPos = lastRaiser >= 0 ? posOf(lastRaiser) || villainPos : heroIsPfr ? heroPos : villainPos;
     const potType = raises.length >= 2 ? "3bet" : "srp";
@@ -219,5 +223,5 @@ export function postflopContext(inp: PostflopContextInput): PostflopContext | nu
         };
       }
     }
-    return { advice, endgame, endgameNote, endgameSkip, rangeSource, multiway, heroStart };
+    return { advice, endgame, endgameNote, endgameSkip, rangeSource, multiway, heroStart, blockerRange };
 }
