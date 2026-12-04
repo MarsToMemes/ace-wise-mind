@@ -89,21 +89,52 @@ export function confidenceOf(hands: number): Confidence {
   return hands >= 50 ? "bonne" : hands >= 15 ? "moyenne" : "faible";
 }
 
+/** Mains minimum pour une étiquette ferme (D68) : en dessous, « Inconnu » avec la tendance vue. */
+export const FIRM_LABEL_HANDS = 15;
+
 export function classify(c: Counters): { profile: Profile; provisional: boolean; confidence: Confidence; est: Estimates } {
   const est = estimate(c);
   const confidence = confidenceOf(c.hands);
   const { vpip, pfr, limp } = est;
   const ratio = vpip > 0 ? pfr / vpip : 0;
+  // VPIP moyen : « Station » seulement s'il montre qu'il paie trop (D68) ; les moyennes de la population
+  // (VPIP 32 %, PFR 14 %) tombaient sinon d'elles-mêmes dans Station.
+  const callsTooMuch = (c.foldCbetOpp >= 5 && est.foldCbet < 0.40) || (c.wtsdOpp >= 5 && est.wtsd >= 0.36);
   let profile: Profile;
-  if (c.hands < 5) profile = "Unknown";
+  if (c.hands < FIRM_LABEL_HANDS) profile = "Unknown";
   else if (vpip >= 0.45 && pfr >= 0.3) profile = "Maniac";
   else if (limp >= 0.15 && vpip >= 0.35 && ratio < 0.45) profile = "FishLimper";
   else if (vpip >= 0.35 && ratio < 0.45 && est.foldCbet < 0.40) profile = "Station";
   else if (vpip >= 0.35 && ratio < 0.45) profile = limp >= 0.12 ? "FishLimper" : "Station";
   else if (vpip < 0.18) profile = "Nit";
   else if (vpip <= 0.26) profile = ratio >= 0.6 ? "TAG" : "Nit";
-  else profile = pfr >= 0.2 ? "LAG" : "Station";
-  return { profile, provisional: c.hands < 15, confidence, est };
+  else if (pfr >= 0.2 || ratio >= 0.55) profile = "LAG";
+  else profile = callsTooMuch ? "Station" : "Unknown";
+  return { profile, provisional: c.hands < FIRM_LABEL_HANDS, confidence, est };
+}
+
+/** Tendance vue sur peu de mains (taux bruts, sans lissage) : large ou serré, relance ou paie. */
+function smallSampleHint(c: Counters): string {
+  const out: string[] = [];
+  const vp = c.vpipOpp > 0 ? c.vpip / c.vpipOpp : 0;
+  if (vp >= 0.4) out.push("plutôt large");
+  else if (vp <= 0.2) out.push("plutôt serré");
+  if (c.vpip >= 2) {
+    const r = c.pfr / c.vpip;
+    if (r >= 0.6) out.push("relance beaucoup");
+    else if (r <= 0.25) out.push("paie plus qu'il ne relance");
+  }
+  return out.join(", ");
+}
+
+/** Étiquette à afficher : le profil et le nombre de mains, ou « Inconnu » avec la tendance vue (D68). */
+export function profileText(c: Counters): string {
+  const m = `${c.hands} main${c.hands > 1 ? "s" : ""}`;
+  const { profile } = classify(c);
+  if (profile !== "Unknown") return `${PROFILE_LABEL[profile]} (${m})`;
+  if (c.hands < 5) return `Inconnu (${m})`;
+  const hint = c.hands < FIRM_LABEL_HANDS ? smallSampleHint(c) : "entre deux profils";
+  return hint ? `Inconnu (${m}) · ${hint}` : `Inconnu (${m})`;
 }
 
 /** Tendances exploitables (texte), selon les estimations et un minimum d'occasions. */

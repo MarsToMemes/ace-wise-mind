@@ -1692,3 +1692,37 @@ panneau affiché ; la main complète a été vérifiée sur l'aperçu, pas sur l
 
 **À venir.** Étape 3, à décider : le compte dans la Décision synthétique à la river, avec un filtre « population »
 qui ne limite pas les bluffs.
+
+## D68 — Profils des joueurs : fish, limpeurs, tags secondaires · en cours (phases 0 et 1) · 2026-12-04
+
+**Pourquoi.** Cahier des charges de Remi après la vidéo « Kill Tilt » : le classifieur (`classify`,
+`engines/playerStats.ts`, `gi` dans le site publié) donne une seule étiquette parmi 7 et se trompe sur plusieurs
+profils. Le test d'origine (`test-profils-joueurs.cjs`, `engine-extrait-du-site.cjs`) est introuvable sur le Mac : il est
+refait en vitest avec des profils synthétiques équivalents (`src/test/profilsJoueurs.test.ts`).
+
+**Phase 0 (base de non-régression).** Un cas par profil (A fish récréatif, B fish passif, C donkeur, D1 limpe et paie,
+D2 limpe et relance, E fish agressif, F reg, Nit, LAG, Maniac) à 6, 15 et 60 mains. Figés car déjà justes : A et D1 →
+FishLimper, B → Station (15 et 60 mains), F → TAG (60), Nit (15 et 60), LAG et Maniac (60). C, D2 et E : tests à venir
+(phases 2 et 3).
+
+**Phase 1 (pas d'étiquette ferme sur peu de mains).** Cause trouvée : les moyennes de la population vers lesquelles
+les stats sont lissées (VPIP 32 %, PFR 14 %) tombaient d'elles-mêmes dans la case « Station » (VPIP entre 26 et 35 %,
+PFR sous 20 %). Renforcer le lissage aurait donc aggravé le problème (alternative écartée).
+- Sous 15 mains (**seuil annoncé : `FIRM_LABEL_HANDS` = 15**), `classify` renvoie « Inconnu » (toujours provisoire) ;
+  `profileText` affiche « Inconnu (n mains) » et, de 5 à 14 mains, la tendance vue sur les taux bruts : « plutôt
+  large » (VPIP 40 % et plus), « plutôt serré » (20 % et moins), « relance beaucoup » (PFR/VPIP 60 % et plus) ou
+  « paie plus qu'il ne relance » (25 % et moins), à partir de 2 mains jouées. Sous 5 mains : « Inconnu (n mains) ».
+- Case du VPIP moyen (26 à 35 %) : LAG si PFR 20 % et plus **ou PFR/VPIP 55 % et plus** ; Station seulement s'il montre
+  qu'il paie trop (fold au c-bet sous 40 % sur 5 occasions ou plus, ou abattage 36 % et plus sur 5 occasions ou plus) ;
+  sinon « Inconnu · entre deux profils ».
+- Affichage : fiche joueur (« Style détaillé : … ») et liste du suivi de range passent par `profileText`. La famille
+  (récréatif ou régulier) du HUD et de la sélection de table ne change pas.
+- Conséquence : les règles de profil (P-Station, P-Nit, P-Maniac, V7) ne s'appliquent plus entre 5 et 14 mains, où elles
+  pesaient 0,3 et partaient souvent d'une étiquette fausse.
+- Reste tel quel : le reg (F) à 15 mains sort encore « Nit » (son VPIP lissé est à 25 %), comme avant.
+Résultats avant → après (synthétiques) : LAG 15 mains Station → LAG ; TAG, Nit, LAG, Maniac à 6 mains Station, Station,
+Station, LAG (provisoires) → Inconnu avec tendance ; VPIP moyen 30 % sans preuve, 40 mains : Station → Inconnu.
+Tests : `profilsJoueurs.test.ts` (11 cas figés + 19 de la phase 1, écrits avant le code et vus en échec) ; les anciens
+tests de profils (`playerStats`, `exploitEngine`, `tableAnalyzer`) passent sans changement. Suite complète : 835 réussis ;
+les tests lourds du solveur dépassent leur temps pendant le calcul de SB contre BB et passent relancés seuls.
+Aperçu (copie isolée, fiches d'exemple) montré à Remi avant le commit.
