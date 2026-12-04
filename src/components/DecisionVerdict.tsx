@@ -1,3 +1,4 @@
+import type { ExploitPlan } from "@/engines/exploitPlan";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -51,6 +52,8 @@ export interface ExploitView {
   villainId: string;
   villainOptions: PlayerFile[];
   autoName?: string;
+  /** Action et taille conseillées contre lui (D70). */
+  plan?: ExploitPlan | null;
 }
 
 interface Props {
@@ -219,14 +222,26 @@ export const DecisionVerdict = ({ street, engine, done, polar, pot, toCall, stac
               <span className="text-muted-foreground">{exploit.mode ? "exploit" : "GTO pur"}</span>
             </label>
           </div>
-          {ex && exAction && <p className="text-sm font-semibold text-primary">→ Exploit : {exAction}</p>}
+          {ex && ex.plan && (
+            <div data-testid="exploit-plan" className="rounded-md border border-primary/40 bg-background/60 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Action contre lui</p>
+              <p className="text-base font-semibold text-primary">
+                {ex.plan.verb === "GTO" ? "Suis le cadre de gauche" : ex.plan.verb}{ex.plan.size ? ` ${ex.plan.size}` : ""}
+              </p>
+              <p className="text-xs text-muted-foreground">{ex.plan.why}</p>
+            </div>
+          )}
+          {ex && !ex.plan && exAction && <p className="text-sm font-semibold text-primary">→ Exploit : {exAction}</p>}
           {ex && ex.items.length > 0 && (
-            <ul className="space-y-1 text-xs">
-              {ex.items.slice(0, 4).map(it => (
-                <li key={it.id}><span className="font-semibold">{it.title}</span> — <span className="text-primary">{it.advice}</span>
-                  <span className="text-muted-foreground"> ({it.source}{it.weight < 1 ? `, poids ${Math.round(it.weight * 100)} %` : ""})</span></li>
-              ))}
-            </ul>
+            <details className="text-xs" open={!ex.plan}>
+              <summary className="cursor-pointer text-muted-foreground">Pourquoi ({ex.items.length} conseil{ex.items.length > 1 ? "s" : ""})</summary>
+              <ul className="space-y-1 mt-1">
+                {ex.items.map(it => (
+                  <li key={it.id}><span className="font-semibold">{it.title}</span> — <span className="text-primary">{it.advice}</span>
+                    <span className="text-muted-foreground"> ({it.source}{it.weight < 1 ? `, poids ${Math.round(it.weight * 100)} %` : ""})</span></li>
+                ))}
+              </ul>
+            </details>
           )}
           {ex && ex.items.length === 0 && <p className="text-xs text-muted-foreground">Aucun exploit ici. Associe les sièges à tes fiches (Ma table) pour des ajustements contre ce joueur.</p>}
           {!exploit.mode && <p className="text-xs text-muted-foreground">Mode exploit coupé : conseil GTO pur.</p>}

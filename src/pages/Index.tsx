@@ -73,6 +73,7 @@ import { useMultiwaySolve, type MultiwayJob } from "@/hooks/use-multiway-solve";
 import { multiwayRoute } from "@/engines/multiway/route";
 import { spotKey } from "@/engines/multiway/spotCache";
 import { bluffGuard } from "@/engines/endgame/guard";
+import { exploitPlan } from "@/engines/exploitPlan";
 import { useSolverBase } from "@/hooks/use-solver-base";
 import { cashCoverage, CASH_DEPTHS, getSolverBaseGame } from "@/engines/solverSpots";
 import { lineRanges, type LinePotType } from "@/engines/lineRanges";
@@ -422,8 +423,13 @@ const Index = () => {
       // tapis restant / pot (D69 : « pot, pot, tapis »)
       spr: currentStreet !== "Preflop" && dynamicPot > 0 && effLeft > 0 ? effLeft / dynamicPot : undefined,
     });
-    return { ...res, realOpponents, villainSeat, villainFile, villainId: exploitSettings.villainId, resolvedId: villainId, autoName: autoId ? playerFiles[autoId]?.name : undefined };
-  }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents, dynamicPot, effLeft]);
+    // D70 : action et taille conseillées contre lui (encadré « Contre »)
+    const plan = villainFile ? exploitPlan({
+      street: currentStreet, heroStrength, heroInPosition, heroIsPfr, isBB: heroPos === "BB",
+      pot: dynamicPot, toCall: userToCall, stackLeft: effLeft, line, counters: villainFile.counters, shown: villainFile.shown,
+    }) : null;
+    return { ...res, plan, realOpponents, villainSeat, villainFile, villainId: exploitSettings.villainId, resolvedId: villainId, autoName: autoId ? playerFiles[autoId]?.name : undefined };
+  }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents, dynamicPot, effLeft, userToCall]);
 
   // === Conseiller de mises après le flop + entrée du solveur de fin de main (décision synthétique) ===
   // ce qui ne dépend pas du moment de la main (réutilisé pour rejouer tes décisions passées, D47)
@@ -971,6 +977,7 @@ const Index = () => {
         mode: exploitSettings.mode,
         items: exploit.items,
         adjust: exploit.adjust,
+        plan: exploit.plan,
         familyLabel: exploit.villainFile ? FAMILY_LABEL[effectiveFamily(exploit.villainFile.counters)] : undefined,
         villainName: exploit.villainFile?.name,
         villainId: exploit.villainId,

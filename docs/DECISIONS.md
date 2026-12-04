@@ -1838,3 +1838,32 @@ Limite : « main moyenne » est la catégorie du site, sans savoir si la main ba
 Tests : `src/test/reglesFishVideo.test.ts` (11), écrits avant le code et vus en échec. Suite complète : 911 réussis ;
 tests lourds du solveur en dépassement de temps pendant le calcul de SB contre BB, qui passent relancés seuls. Aperçu
 (copie isolée, contre une calling station d'exemple) montré à Remi avant le commit.
+
+## D70 — « Action contre lui » dans l'encadré « Contre » · retenu · 2026-12-04
+
+**Pourquoi.** Demande de Remi : l'encadré « Contre … exploit » donnait des notes (titre, conseil, source) mais pas une
+action claire. `engines/exploitPlan.ts`, `exploitPlan` : une action et une taille en bb selon la street, ta situation (à
+toi de miser ou face à sa mise), ta main (catégorie du site : très forte, forte, moyenne, tirage, faible) et son profil
+et ses tags. Calculée par la page (`pages/Index.tsx`) et affichée en tête de l'encadré (« ACTION CONTRE LUI · MISE 70 %
+· 7 BB » et sa raison) ; les conseils passent dessous, repliés dans « Pourquoi (n conseils) », tous affichés (avant :
+4 au plus). Le cadre de gauche ne change pas.
+- Contre un fish (Station, Fish limpeur, Fish agressif ; Maniac traité comme un fish agressif) :
+  - préflop, il ouvre : main forte → 3-bet 4x en position, 5x hors de position (son ouverture, `openToBB` lu par
+    `deriveLine`) ; main moyenne → paie en position ou en BB, sinon couche ; main faible → couche ;
+  - préflop, il limpe : iso-raise 6 bb + 1 par limpeur en plus ; main faible → couche ;
+  - à toi de miser : main forte → 70 % du pot, ou le pot si « pot, pot, tapis » s'applique (D69) ; main moyenne → 33 %
+    (25 % à la river) ; tirage ou rien → check, sauf contre un « Lâche sous pression » → 50 % ;
+  - face à sa mise : donk au flop d'un « Donkeur » et main forte → relance 3x ; main très forte → paie au flop, relance
+    3x au turn et à la river ; passif qui mise 2/3 du pot ou plus → couche (overpair comprise) ; « Mise gros = main
+    forte » face à une grosse mise → couche ; main faible → couche ; tirage → paie si la cote le permet ; sinon paie.
+- Contre un régulier (Nit, TAG, LAG) : « Suis le cadre de gauche » (pas d'ajustement fort inventé).
+- Sans fiche, ou profil inconnu (moins de 15 mains), ou préflop sans ouverture ni limp de sa part : pas d'action.
+**Seuils annoncés (`PLAN_SIZES`) : value 70 %, value fine 33 % (25 % river), bluff 50 %, relance 3x, iso 6 bb, 3-bet 4x
+et 5x.** Points de départ, non validés.
+Écartés : changer l'action du cadre de gauche (elle reste celle du moteur : bibliothèque, solveur ou conseiller) ;
+inventer des ajustements contre un régulier.
+Tests : `src/test/actionContreLui.test.ts` (17), écrits avant le code et vus en échec (un test corrigé : le fish agressif
+d'exemple compte comme payeur, abattage 40 %, d'où un tapis de 300 bb pour tester la mise de 70 %) ;
+`src/test/actionContreLuiAffichage.test.tsx` (3), écrit après le code. Suite complète : 925 réussis ; tests lourds du
+solveur en dépassement de temps pendant le calcul de SB contre BB (`endgame` passe avec un délai de 30 s, et échoue
+aussi sans ces changements). Aperçu (copie isolée, 4 situations contre un fish agressif) montré à Remi avant le commit.
