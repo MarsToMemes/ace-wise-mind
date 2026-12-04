@@ -68,7 +68,7 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
   const { players, table } = usePlayers();
   const [villainId, setVillainId] = useState("");
   const PROFILE_TO_TYPE: Record<Profile, VillainType> = {
-    Nit: "Nit", TAG: "TAG", LAG: "LAG", Maniac: "Maniac", Station: "Station", FishLimper: "Whale", Unknown: "Unknown",
+    Nit: "Nit", TAG: "TAG", LAG: "LAG", Maniac: "Maniac", Station: "Station", FishLimper: "Whale", FishAgressif: "LAG", Unknown: "Unknown",
   };
   useEffect(() => {
     const p = villainId ? players[villainId] : undefined;

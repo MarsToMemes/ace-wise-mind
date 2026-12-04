@@ -5,6 +5,7 @@
 
 import type { PlayerAction } from "@/components/ActionMenu";
 import { trackPot } from "@/lib/potTracker";
+import { showdownInsights, type ShowdownRecord } from "@/engines/showdown";
 
 export interface Counters {
   hands: number;
@@ -89,12 +90,12 @@ export function estimate(c: Counters): Estimates {
 // ---------------------------------------------------------------------------
 // Profil
 // ---------------------------------------------------------------------------
-export type Profile = "Nit" | "TAG" | "LAG" | "Maniac" | "Station" | "FishLimper" | "Unknown";
+export type Profile = "Nit" | "TAG" | "LAG" | "Maniac" | "Station" | "FishLimper" | "FishAgressif" | "Unknown";
 export type Confidence = "faible" | "moyenne" | "bonne";
 
 export const PROFILE_LABEL: Record<Profile, string> = {
   Nit: "Nit (serré)", TAG: "TAG (serré-agressif)", LAG: "LAG (large-agressif)", Maniac: "Maniac",
-  Station: "Calling station", FishLimper: "Fish limpeur", Unknown: "Inconnu",
+  Station: "Calling station", FishLimper: "Fish limpeur", FishAgressif: "Fish agressif", Unknown: "Inconnu",
 };
 
 export const PROFILE_TIP: Record<Profile, string> = {
@@ -104,6 +105,7 @@ export const PROFILE_TIP: Record<Profile, string> = {
   Maniac: "Laisse-le miser : check-call et check-raise tes bonnes mains, quasi pas de bluff.",
   Station: "Value bet fin et gros sur 3 streets, presque aucun bluff, paie peu ses grosses mises.",
   FishLimper: "Iso-raise gros ses limps (jusqu'à 6-7 bb), value bet, il paie avec trop de mains.",
+  FishAgressif: "Paie plus large avec tes mains d'abattage, méfie-toi d'un piège, évite les gros bluffs : il mise beaucoup et va souvent à l'abattage.",
   Unknown: "Pas assez de mains : joue proche des ranges de base et observe.",
 };
 
@@ -125,6 +127,8 @@ export function classify(c: Counters): { profile: Profile; provisional: boolean;
   let profile: Profile;
   if (c.hands < FIRM_LABEL_HANDS) profile = "Unknown";
   else if (vpip >= 0.45 && pfr >= 0.3) profile = "Maniac";
+  // fish agressif (D68) : joue beaucoup de mains, mise et relance beaucoup après le flop, va souvent à l'abattage
+  else if (vpip >= 0.35 && est.af >= 2.2 && est.wtsd >= 0.32 && ratio >= 0.3 && ratio <= 0.6) profile = "FishAgressif";
   else if (limp >= 0.15 && vpip >= 0.35 && ratio < 0.45) profile = "FishLimper";
   else if (vpip >= 0.35 && ratio < 0.45 && est.foldCbet < 0.40) profile = "Station";
   else if (vpip >= 0.35 && ratio < 0.45) profile = limp >= 0.12 ? "FishLimper" : "Station";
@@ -133,6 +137,67 @@ export function classify(c: Counters): { profile: Profile; provisional: boolean;
   else if (pfr >= 0.2 || ratio >= 0.55) profile = "LAG";
   else profile = callsTooMuch ? "Station" : "Unknown";
   return { profile, provisional: c.hands < FIRM_LABEL_HANDS, confidence, est };
+}
+
+// ---------------------------------------------------------------------------
+// Tags secondaires (D68) : en plus de l'étiquette principale, jamais à sa place
+// ---------------------------------------------------------------------------
+export type TagId = "donkeur" | "limpRelance" | "limpCall" | "piegeur" | "lacheSousPression" | "neLachePas" | "miseForce" | "miseSansForce";
+export interface PlayerTag { id: TagId; label: string; advice: string; detail: string }
+
+const rate = (made: number, opp: number) => (opp > 0 ? made / opp : 0);
+
+/** Tags tirés des compteurs (occasions minimum) et des mains montrées. */
+export function secondaryTags(raw: Partial<Counters>, shown: Partial<Pick<ShowdownRecord, "events">>[] = []): PlayerTag[] {
+  const c = withDefaults(raw);
+  const ins = showdownInsights(shown as Partial<ShowdownRecord>[]);
+  const out: PlayerTag[] = [];
+  const of = (m: number, o: number) => `${m} sur ${o}`;
+  if (c.donkOpp >= 8 && rate(c.donk, c.donkOpp) >= 0.25) out.push({
+    id: "donkeur", label: "Donkeur",
+    advice: "Relance petit ses donks (environ 3x) pour qu'il continue à payer, puis construis le pot.",
+    detail: `donk ${of(c.donk, c.donkOpp)}` + (ins.donks ? ` ; ${of(ins.weakDonks, ins.donks)} montrés sans main forte` : ""),
+  });
+  if (c.isoFaced >= 5 && rate(c.limpRaise, c.isoFaced) >= 0.2) out.push({
+    id: "limpRelance", label: "Limp-relance",
+    advice: "Il limpe aussi ses grosses mains : prudence quand il relance après son limp, ne l'isole pas trop large.",
+    detail: `relance ${of(c.limpRaise, c.isoFaced)} isolations`,
+  });
+  else if (c.isoFaced >= 5 && rate(c.limpCall, c.isoFaced) >= 0.6) out.push({
+    id: "limpCall", label: "Paie l'isolation",
+    advice: "Il limpe et paie tout : isole gros (6 à 7 bb) avec une range de value.",
+    detail: `paie ${of(c.limpCall, c.isoFaced)} isolations`,
+  });
+  if ((c.xrOpp >= 8 && rate(c.checkRaise, c.xrOpp) >= 0.15) || ins.strongChecks >= 2) out.push({
+    id: "piegeur", label: "Piégeur",
+    advice: "Ses checks ne sont pas toujours faibles : moins de mises en bluff derrière ses checks, respecte ses check-raises.",
+    detail: [c.xrOpp ? `check-raise ${of(c.checkRaise, c.xrOpp)}` : "", ins.strongChecks ? `${ins.strongChecks} checks montrés avec une main forte` : ""].filter(Boolean).join(" ; "),
+  });
+  const press: string[] = [];
+  if (c.bigBetFaced >= 6 && rate(c.foldVsBig, c.bigBetFaced) >= 0.6) press.push(`grosses mises : ${of(c.foldVsBig, c.bigBetFaced)}`);
+  if (c.threeBetFaced >= 5 && rate(c.foldVs3bet, c.threeBetFaced) >= 0.65) press.push(`3-bets : ${of(c.foldVs3bet, c.threeBetFaced)}`);
+  if (c.barrelFaced >= 5 && rate(c.foldVsBarrel, c.barrelFaced) >= 0.55) press.push(`barrels : ${of(c.foldVsBarrel, c.barrelFaced)}`);
+  if (press.length) out.push({
+    id: "lacheSousPression", label: "Lâche sous pression",
+    advice: "Il se couche trop face à la pression : mets-la (grosses mises, 3-bets, barrels) avec tes bluffs.",
+    detail: `se couche : ${press.join(" ; ")}`,
+  });
+  else if (c.bigBetFaced >= 6 && rate(c.foldVsBig, c.bigBetFaced) <= 0.25) out.push({
+    id: "neLachePas", label: "Ne lâche pas",
+    advice: "Il ne se couche pas face aux grosses mises : ne le bluffe pas, value plus grosse.",
+    detail: `se couche ${of(c.foldVsBig, c.bigBetFaced)} grosses mises`,
+  });
+  if (ins.bigBets >= 3 && rate(ins.bigBetsValue, ins.bigBets) >= 0.8) out.push({
+    id: "miseForce", label: "Mise gros = main forte",
+    advice: "Ses grosses mises sont de la value : couche tes mains moyennes.",
+    detail: `${of(ins.bigBetsValue, ins.bigBets)} grosses mises montrées avec une main forte`,
+  });
+  else if (ins.bigBets >= 2 && rate(ins.bigBets - ins.bigBetsValue, ins.bigBets) >= 0.5) out.push({
+    id: "miseSansForce", label: "Mise gros sans main",
+    advice: "Ses grosses mises ne disent pas grand-chose de sa main : paie plus large avec tes mains d'abattage.",
+    detail: `${of(ins.bigBets - ins.bigBetsValue, ins.bigBets)} grosses mises montrées sans main forte`,
+  });
+  return out;
 }
 
 /** Tendance vue sur peu de mains (taux bruts, sans lissage) : large ou serré, relance ou paie. */

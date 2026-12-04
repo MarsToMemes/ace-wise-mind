@@ -1750,3 +1750,27 @@ check-raise 9 sur 79 ; grosse mise subie 100 (fold 58) ; barrel subi 38 (fold 14
 main forte), 16 checks avec une main forte. Tous les compteurs montent.
 Tests : `src/test/compteursFish.test.ts` (19), écrits avant le code et vus en échec. Suite complète : 854 réussis ; les
 tests lourds du solveur dépassent leur temps pendant le calcul de SB contre BB et passent relancés seuls.
+
+**Phase 3 (profil Fish agressif et tags secondaires).** Une seule étiquette principale en plus, « Fish agressif »
+(`FishAgressif`) ; le reste devient des tags secondaires, affichés en plus de l'étiquette (choix proposé et accepté par
+Remi, pour ne pas multiplier les étiquettes).
+- **Fish agressif** (`classify`, juste après Maniac) : VPIP 35 % et plus, facteur d'agression 2,2 et plus, abattage
+  **32 % et plus**, PFR entre 30 et 60 % du VPIP. Seuils annoncés ; l'abattage est pris un peu au-dessus de la moyenne
+  (30 %) et non à 36 %, sinon le cas E à 15 mains (33 % estimé) restait Station. Compté parmi les récréatifs et les
+  payeurs larges des règles (`exploitEngine.ts`) ; « LAG » pour l'analyse de bluff du suivi de range.
+- **Tags** (`secondaryTags`, compteurs de la phase 2 et mains montrées), seuils annoncés :
+  - Donkeur : donk 25 % et plus sur 8 occasions et plus (détail : donks montrés sans main forte) ;
+  - Limp-relance : relance 20 % et plus de 5 isolations et plus (D2) ; sinon Paie l'isolation : paie 60 % et plus (D1) ;
+  - Piégeur : check-raise 15 % et plus sur 8 occasions et plus, ou 2 checks montrés avec une main forte ;
+  - Lâche sous pression : fold 60 % et plus face aux grosses mises (6 et plus), ou 65 % et plus face au 3-bet (5 et
+    plus), ou 55 % et plus face aux barrels (5 et plus) ; sinon Ne lâche pas : fold 25 % ou moins face aux grosses
+    mises (6 et plus) ;
+  - Mise gros = main forte : 3 grosses mises montrées et plus (2/3 du pot et plus, toutes streets), 80 % et plus avec
+    une main forte ; sinon Mise gros sans main : 2 et plus, la moitié et plus sans main forte.
+  Chaque tag a son conseil en français. Rien n'est encore affiché : ce sera la phase 4 (aperçu d'abord).
+Résultats (synthétiques) à 6 / 15 / 60 mains : A FishLimper ; B Station ; C Station, + Donkeur à 60 mains (à 15 mains,
+4 occasions seulement) ; D1 FishLimper + Paie l'isolation (60) ; D2 FishLimper + Limp-relance (60) ; E Fish agressif
+(15 et 60, avant : Station) ; F Nit puis TAG ; Nit ; LAG ; Maniac LAG puis Maniac ; tous « Inconnu » à 6 mains.
+Tests : `profilsJoueurs.test.ts` (cas A à G complétés) et `tagsJoueurs.test.ts` (14), écrits avant le code et vus en
+échec. Suite complète : 877 réussis ; 2 tests lourds du solveur en dépassement de temps pendant le calcul de SB contre
+BB, qui passent relancés seuls.

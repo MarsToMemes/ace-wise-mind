@@ -110,13 +110,15 @@ export interface ShowdownInsights {
   donks: number; weakDonks: number;
   /** Checks après le flop avec une main forte (piège ou slowplay). */
   strongChecks: number;
+  /** Mises ou relances d'au moins 2/3 du pot montrées (toutes streets), et celles avec une main forte. */
+  bigBets: number; bigBetsValue: number;
   looseOpens: string[];
   lines: string[];        // phrases à afficher
 }
 
 /** Accepte les anciennes mains montrées (texte libre) : seules les mains structurées comptent. */
 export function showdownInsights(records: Partial<ShowdownRecord>[]): ShowdownInsights {
-  const out: ShowdownInsights = { bigRiverBets: 0, bigRiverBluffs: 0, smallBets: 0, smallBetsValue: 0, riverCalls: 0, lightRiverCalls: 0, donks: 0, weakDonks: 0, strongChecks: 0, looseOpens: [], lines: [] };
+  const out: ShowdownInsights = { bigRiverBets: 0, bigRiverBluffs: 0, smallBets: 0, smallBetsValue: 0, riverCalls: 0, lightRiverCalls: 0, donks: 0, weakDonks: 0, strongChecks: 0, bigBets: 0, bigBetsValue: 0, looseOpens: [], lines: [] };
   for (const r of records) {
     if (!r.events) continue;
     for (const e of r.events) {
@@ -129,6 +131,7 @@ export function showdownInsights(records: Partial<ShowdownRecord>[]): ShowdownIn
         if (e.strength === "value") out.smallBetsValue++;
       }
       if (e.donk) { out.donks++; if (e.strength !== "value") out.weakDonks++; }
+      if ((e.act === "Bet" || e.act === "Raise") && (e.sizePct ?? 0) >= 66) { out.bigBets++; if (e.strength === "value") out.bigBetsValue++; }
       if (e.act === "Check" && e.strength === "value") out.strongChecks++;
       if (e.street === "River" && e.act === "Call") {
         out.riverCalls++;
