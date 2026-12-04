@@ -4,6 +4,7 @@
 // bayésien : (fait + moyenne × K) / (occasions + K)).
 
 import type { PlayerAction } from "@/components/ActionMenu";
+import { trackPot } from "@/lib/potTracker";
 
 export interface Counters {
   hands: number;
@@ -16,16 +17,37 @@ export interface Counters {
   wtsdOpp: number; wtsd: number;
   aggBets: number; aggCalls: number;
   postBets: number; smallBets: number;
+  // D68, phase 2 (absents des fiches plus anciennes : comptés 0)
+  /** Donk : il mise au flop dans le relanceur préflop, avant que celui-ci parle. */
+  donkOpp: number; donk: number;
+  /** Après avoir limpé, il fait face à une relance (isolation) : relance, paie ou se couche. */
+  isoFaced: number; limpRaise: number; limpCall: number; limpFold: number;
+  /** Il a ouvert et fait face à un 3-bet. */
+  threeBetFaced: number; foldVs3bet: number;
+  /** Il a checké puis fait face à une mise dans la même street. */
+  xrOpp: number; checkRaise: number;
+  /** Il fait face à une mise d'au moins 2/3 du pot (BIG_BET). */
+  bigBetFaced: number; foldVsBig: number;
+  /** Il fait face à un barrel : mise au turn ou à la river de celui qui a misé la street d'avant. */
+  barrelFaced: number; foldVsBarrel: number;
 }
 
 export const emptyCounters = (): Counters => ({
   hands: 0, vpipOpp: 0, vpip: 0, pfr: 0, limpOpp: 0, limp: 0, threeBetOpp: 0, threeBet: 0,
   cbetOpp: 0, cbet: 0, foldCbetOpp: 0, foldCbet: 0, wtsdOpp: 0, wtsd: 0,
   aggBets: 0, aggCalls: 0, postBets: 0, smallBets: 0,
+  donkOpp: 0, donk: 0, isoFaced: 0, limpRaise: 0, limpCall: 0, limpFold: 0, threeBetFaced: 0, foldVs3bet: 0,
+  xrOpp: 0, checkRaise: 0, bigBetFaced: 0, foldVsBig: 0, barrelFaced: 0, foldVsBarrel: 0,
 });
 
+/** Complète une fiche ancienne avec les compteurs ajoutés depuis (à 0). */
+export const withDefaults = (c: Partial<Counters>): Counters => ({ ...emptyCounters(), ...c });
+
+/** Mise d'au moins 2/3 du pot : « grosse mise » pour la réaction sous pression (D68). */
+export const BIG_BET = 0.66;
+
 export function addCounters(a: Counters, b: Partial<Counters>): Counters {
-  const out = { ...a };
+  const out = withDefaults(a);
   for (const k of Object.keys(b) as (keyof Counters)[]) out[k] = (out[k] ?? 0) + (b[k] ?? 0);
   return out;
 }
@@ -177,20 +199,34 @@ export function countAnalyzedHand(h: AnalyzedHand): Record<number, Counters> {
   const pre = h.actions.filter(a => a.street === "Preflop");
   let raises = 0;
   let aggressor = -1;
+  let opener = -1;
   const acted = new Set<number>();
+  const limpers = new Set<number>();
   for (const a of pre) {
     const c = get(a.seatIdx);
     const first = !acted.has(a.seatIdx);
+    // un limpeur face à une relance (isolation) : sa première réaction
+    if (limpers.has(a.seatIdx) && raises >= 1 && c.isoFaced === 0) {
+      c.isoFaced = 1;
+      if (a.type === "Raise" || a.type === "Bet") c.limpRaise = 1;
+      else if (a.type === "Call") c.limpCall = 1;
+      else if (a.type === "Fold") c.limpFold = 1;
+    }
+    // l'ouvreur face à un 3-bet
+    if (a.seatIdx === opener && raises >= 2 && c.threeBetFaced === 0) {
+      c.threeBetFaced = 1;
+      if (a.type === "Fold") c.foldVs3bet = 1;
+    }
     if (first && raises === 0 && h.positions[a.seatIdx] !== "BB") {
       c.limpOpp = 1;
-      if (a.type === "Call") c.limp = 1;
+      if (a.type === "Call") { c.limp = 1; limpers.add(a.seatIdx); }
     }
     if (raises === 1 && aggressor !== a.seatIdx && c.threeBetOpp === 0) {
       c.threeBetOpp = 1;
       if (a.type === "Raise" || a.type === "Bet") c.threeBet = 1;
     }
     if (a.type === "Call" || a.type === "Raise" || a.type === "Bet") c.vpip = 1;
-    if (a.type === "Raise" || a.type === "Bet") { c.pfr = 1; raises++; aggressor = a.seatIdx; }
+    if (a.type === "Raise" || a.type === "Bet") { c.pfr = 1; if (raises === 0) opener = a.seatIdx; raises++; aggressor = a.seatIdx; }
     acted.add(a.seatIdx);
   }
 
@@ -201,12 +237,37 @@ export function countAnalyzedHand(h: AnalyzedHand): Record<number, Counters> {
   const sawFlop = h.boardCards >= 3 ? seats.filter(s => !foldedPre.has(s)) : [];
   sawFlop.forEach(s => { get(s).wtsdOpp = 1; });
 
+  const potBefore = new Map(trackPot(h.actions, { startPot: h.potStartBB ?? 1.5 }).steps.map(st => [st.action, st]));
+  let prevBettors = new Set<number>();
   for (const street of ["Flop", "Turn", "River"] as const) {
     const acts = h.actions.filter(a => a.street === street);
     let betSeen = false;
     let cbetLive = false;
+    let aggressorActed = false;
+    const checked = new Set<number>();
+    const bettors = new Set<number>();
+    let last: { seat: number; size: number; barrel: boolean } | null = null;
     for (const a of acts) {
       const c = get(a.seatIdx);
+      const aggr = a.type === "Bet" || a.type === "Raise";
+      // donk : mise au flop dans le relanceur préflop, avant qu'il parle
+      if (street === "Flop" && aggressor >= 0 && !foldedPre.has(aggressor) && a.seatIdx !== aggressor && !aggressorActed && !betSeen && c.donkOpp === 0) {
+        c.donkOpp = 1;
+        if (aggr) c.donk = 1;
+      }
+      if (a.seatIdx === aggressor) aggressorActed = true;
+      // face à une mise : check-raise, grosse mise, barrel
+      if (last && last.seat !== a.seatIdx) {
+        if (checked.has(a.seatIdx) && c.xrOpp === 0) { c.xrOpp = 1; if (a.type === "Raise") c.checkRaise = 1; }
+        if (last.size >= BIG_BET && c.bigBetFaced === 0) { c.bigBetFaced = 1; if (a.type === "Fold") c.foldVsBig = 1; }
+        if (last.barrel && c.barrelFaced === 0) { c.barrelFaced = 1; if (a.type === "Fold") c.foldVsBarrel = 1; }
+      }
+      if (a.type === "Check") checked.add(a.seatIdx);
+      if (aggr) {
+        const st = potBefore.get(a);
+        last = { seat: a.seatIdx, size: st && st.potBefore > 0 ? st.added / st.potBefore : 0, barrel: street !== "Flop" && prevBettors.has(a.seatIdx) };
+        bettors.add(a.seatIdx);
+      }
       if (street === "Flop" && a.seatIdx === aggressor && !betSeen && c.cbetOpp === 0) {
         c.cbetOpp = 1;
         if (a.type === "Bet" || a.type === "Raise") { c.cbet = 1; cbetLive = true; }
@@ -224,6 +285,7 @@ export function countAnalyzedHand(h: AnalyzedHand): Record<number, Counters> {
       } else if (a.type === "Call") c.aggCalls++;
       pot += a.amountBB || 0;
     }
+    prevBettors = bettors;
   }
 
   // --- abattage : au moins deux joueurs encore en jeu à la river

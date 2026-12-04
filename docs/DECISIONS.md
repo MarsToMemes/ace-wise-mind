@@ -1726,3 +1726,27 @@ Tests : `profilsJoueurs.test.ts` (11 cas figés + 19 de la phase 1, écrits avan
 tests de profils (`playerStats`, `exploitEngine`, `tableAnalyzer`) passent sans changement. Suite complète : 835 réussis ;
 les tests lourds du solveur dépassent leur temps pendant le calcul de SB contre BB et passent relancés seuls.
 Aperçu (copie isolée, fiches d'exemple) montré à Remi avant le commit.
+
+**Phase 2 (nouveaux compteurs).** `engines/playerStats.ts`, `countAnalyzedHand` compte, pour chaque adversaire de la
+main saisie :
+- **donk** (`donkOpp`, `donk`) : au flop, avant que le relanceur préflop parle et sans mise avant lui, il mise ;
+- **limpeur face à une isolation** (`isoFaced`, `limpRaise`, `limpCall`, `limpFold`) : sa première réaction quand une
+  relance suit son limp ;
+- **3-bet subi** (`threeBetFaced`, `foldVs3bet`) : l'ouvreur face à une relance ;
+- **check-raise** (`xrOpp`, `checkRaise`) : il a checké puis fait face à une mise dans la même street ;
+- **grosse mise subie** (`bigBetFaced`, `foldVsBig`) : mise ou relance d'au moins 2/3 du pot (**seuil annoncé :
+  `BIG_BET` = 0,66**, pot lu par `trackPot`) ;
+- **barrel subi** (`barrelFaced`, `foldVsBarrel`) : mise au turn ou à la river de celui qui a misé la street d'avant.
+Chaque situation compte au plus une fois par main. Les anciennes fiches restent lisibles : `withDefaults` complète les
+compteurs absents à 0 (au chargement, déjà fait par `loadPlayers`, et dans `addCounters`).
+Mains montrées (`engines/showdown.ts`) : un donk est marqué (`donk`) et un check après le flop reçoit la force de la
+main ; `showdownInsights` compte les donks montrés, ceux faits sans main forte (`weakDonks`) et les checks avec une main
+forte (`strongChecks`, piège ou slowplay). La cohérence mise et force existait déjà (grosses mises river montrées).
+Rien n'est encore affiché ni utilisé pour le profil : ce sera la phase 3. Le suivi rapide (boutons pendant le jeu) ne
+compte pas encore ces situations.
+Vérification sur les vraies mains de Remi (385 mains, exports gardés en local, script hors du dépôt), adversaires
+seulement : donk 17 sur 88 occasions ; isolation 29 (relance 2, call 19, fold 8) ; 3-bet subi 38 (fold 17) ;
+check-raise 9 sur 79 ; grosse mise subie 100 (fold 58) ; barrel subi 38 (fold 14) ; 71 mains montrées : 5 donks (2 sans
+main forte), 16 checks avec une main forte. Tous les compteurs montent.
+Tests : `src/test/compteursFish.test.ts` (19), écrits avant le code et vus en échec. Suite complète : 854 réussis ; les
+tests lourds du solveur dépassent leur temps pendant le calcul de SB contre BB et passent relancés seuls.

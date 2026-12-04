@@ -11,7 +11,11 @@ import { handLabel } from "@/engines/cashPreflopEngine";
 import { EQ_VS_RANDOM } from "@/engines/preflopEquity";
 
 export type Strength = "value" | "medium" | "bluff";
-export interface ShowdownEvent { street: string; act: string; sizePct?: number; strength?: Strength }
+export interface ShowdownEvent {
+  street: string; act: string; sizePct?: number; strength?: Strength;
+  /** Mise au flop dans le relanceur préflop, avant qu'il parle (D68). */
+  donk?: boolean;
+}
 
 export interface ShowdownRecord {
   cards: string;          // « Ah Jd »
@@ -72,16 +76,23 @@ export function showdownSeats(actions: PlayerAction[], folded: boolean[], heroSe
 export function buildShowdownRecord(cards: [string, string], seat: number, position: string, actions: PlayerAction[], board: string[], potStart: number | PotOptions = 1.5): ShowdownRecord {
   const potBefore = new Map(trackPot(actions, typeof potStart === "number" ? { startPot: potStart } : potStart).steps.map(st => [st.action, st.potBefore]));
   const events: ShowdownEvent[] = [];
+  const preRaises = actions.filter(x => x.street === "Preflop" && (x.type === "Raise" || x.type === "Bet"));
+  const pfAggressor = preRaises.length ? preRaises[preRaises.length - 1].seatIdx : -1;
   for (const st of STREETS) {
+    let betSeen = false, aggressorActed = false;
     for (const a of actions.filter(x => x.street === st)) {
+      const aggressive = a.type === "Bet" || a.type === "Raise";
       if (a.seatIdx === seat) {
-        const aggressive = a.type === "Bet" || a.type === "Raise";
         const ev: ShowdownEvent = { street: st, act: a.type };
         const pot = potBefore.get(a) ?? 0;
         if (aggressive && pot > 0) ev.sizePct = Math.round(((a.amountBB || 0) / pot) * 100);
-        if (aggressive || a.type === "Call") ev.strength = strengthAt(cards, boardFor(board, st));
+        // la force compte aussi pour un check après le flop (une main forte checkée = piège possible)
+        if (aggressive || a.type === "Call" || (a.type === "Check" && st !== "Preflop")) ev.strength = strengthAt(cards, boardFor(board, st));
+        if (st === "Flop" && aggressive && pfAggressor >= 0 && seat !== pfAggressor && !aggressorActed && !betSeen) ev.donk = true;
         events.push(ev);
       }
+      if (a.seatIdx === pfAggressor) aggressorActed = true;
+      if (aggressive) betSeen = true;
     }
   }
   const line = events.map(e => `${e.street === "Preflop" ? "préflop" : e.street.toLowerCase()} ${ACT_FR[e.act] ?? e.act}${e.sizePct ? ` ${e.sizePct} %` : ""}`).join(" → ");
@@ -95,13 +106,17 @@ export interface ShowdownInsights {
   bigRiverBets: number; bigRiverBluffs: number;
   smallBets: number; smallBetsValue: number;
   riverCalls: number; lightRiverCalls: number;
+  /** Donks montrés, et ceux faits sans main forte (D68). */
+  donks: number; weakDonks: number;
+  /** Checks après le flop avec une main forte (piège ou slowplay). */
+  strongChecks: number;
   looseOpens: string[];
   lines: string[];        // phrases à afficher
 }
 
 /** Accepte les anciennes mains montrées (texte libre) : seules les mains structurées comptent. */
 export function showdownInsights(records: Partial<ShowdownRecord>[]): ShowdownInsights {
-  const out: ShowdownInsights = { bigRiverBets: 0, bigRiverBluffs: 0, smallBets: 0, smallBetsValue: 0, riverCalls: 0, lightRiverCalls: 0, looseOpens: [], lines: [] };
+  const out: ShowdownInsights = { bigRiverBets: 0, bigRiverBluffs: 0, smallBets: 0, smallBetsValue: 0, riverCalls: 0, lightRiverCalls: 0, donks: 0, weakDonks: 0, strongChecks: 0, looseOpens: [], lines: [] };
   for (const r of records) {
     if (!r.events) continue;
     for (const e of r.events) {
@@ -113,6 +128,8 @@ export function showdownInsights(records: Partial<ShowdownRecord>[]): ShowdownIn
         out.smallBets++;
         if (e.strength === "value") out.smallBetsValue++;
       }
+      if (e.donk) { out.donks++; if (e.strength !== "value") out.weakDonks++; }
+      if (e.act === "Check" && e.strength === "value") out.strongChecks++;
       if (e.street === "River" && e.act === "Call") {
         out.riverCalls++;
         if (e.strength === "medium" || e.strength === "bluff") out.lightRiverCalls++;
