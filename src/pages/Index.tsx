@@ -419,9 +419,11 @@ const Index = () => {
       staticBoard: board.length >= 3 ? !analyzeBoard(board).dynamic : undefined,
       villain: villainFile ? { name: villainFile.name, counters: villainFile.counters, shown: villainFile.shown } : undefined,
       line,
+      // tapis restant / pot (D69 : « pot, pot, tapis »)
+      spr: currentStreet !== "Preflop" && dynamicPot > 0 && effLeft > 0 ? effLeft / dynamicPot : undefined,
     });
     return { ...res, realOpponents, villainSeat, villainFile, villainId: exploitSettings.villainId, resolvedId: villainId, autoName: autoId ? playerFiles[autoId]?.name : undefined };
-  }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents]);
+  }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents, dynamicPot, effLeft]);
 
   // === Conseiller de mises après le flop + entrée du solveur de fin de main (décision synthétique) ===
   // ce qui ne dépend pas du moment de la main (réutilisé pour rejouer tes décisions passées, D47)

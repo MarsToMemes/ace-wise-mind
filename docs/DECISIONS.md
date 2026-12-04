@@ -1814,3 +1814,27 @@ Tests : `src/test/familleLag.test.ts` (9), écrits avant le code et vus en éche
 LAG synthétique était déjà dans une famille de régulier). Profils d'exemple sortis dans `src/test/profilsSynth.ts`.
 Suite complète : 896 réussis ; tests lourds du solveur en dépassement de temps pendant le calcul de SB contre BB, qui
 passent relancés seuls. Aperçu (copie isolée) montré à Remi avant le commit.
+
+## D69 — Trois conseils de la vidéo Kill Tilt contre les fish · retenu · 2026-12-04
+
+**Pourquoi.** Relecture complète de la vidéo « Le conseil n°1 pour instantanément doubler vos gains en Cash Game »
+(Kill Tilt et ShiShi), source des règles D68 : presque tout y était déjà, sauf trois conseils précis. Règles ajoutées à
+`engines/exploitEngine.ts` (mode exploit, contre un joueur fiché, pondérées par la confiance de la fiche). Un fish, ici :
+profil Station, Fish limpeur ou Fish agressif.
+- **`VKT-3betValue`** (préflop) : un fish a ouvert (une seule relance, comptée par `deriveLine` dans `preRaises`) et tu
+  n'es pas le relanceur. Main forte : action « 3-bet value », **4 fois son ouverture en position, 5 fois hors de
+  position** (seuils annoncés ; la vidéo dit seulement « gros »). Sinon : « pas de 3-bet en bluff, paie ou couche-toi »
+  (bluffs du héros à 0 en préflop).
+- **`VKT-PotPotTapis`** (après le flop) : main très forte, c'est à toi de miser, joueur payeur (Station, tag « Ne lâche
+  pas », ou abattage 38 % et plus sur 5 occasions et plus), pas tagué « Lâche sous pression » ; le tapis restant doit
+  pouvoir partir en misant le pot à chaque street : **au plus 13 fois le pot au flop, 4 au turn, 1 à la river**
+  (`spr`, tapis effectif restant / pot, donné par la page). Action « Mise le pot », taille de value +2 crans.
+- **`VKT-ThinValueRiver`** : à la river, un passif (Station, Fish limpeur, ou agression 1,2 ou moins) checke vers toi et
+  ta main est moyenne. Action « **Mise 25 %** (value fine) » ; « s'il relance, couche-toi ».
+Écartés : « bluffer une main sans blocker parce que sa range est large » (contredit le reste de la vidéo : un fish ne se
+couche pas) ; « pot, pot, tapis » avec une simple top paire (risqué contre un fish dont les grosses mises sont fortes ;
+la règle demande une main forte et un payeur repéré).
+Limite : « main moyenne » est la catégorie du site, sans savoir si la main bat vraiment sa range.
+Tests : `src/test/reglesFishVideo.test.ts` (11), écrits avant le code et vus en échec. Suite complète : 911 réussis ;
+tests lourds du solveur en dépassement de temps pendant le calcul de SB contre BB, qui passent relancés seuls. Aperçu
+(copie isolée, contre une calling station d'exemple) montré à Remi avant le commit.
