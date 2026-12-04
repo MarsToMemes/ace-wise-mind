@@ -1639,3 +1639,31 @@ Essai sur le site local : BTN, A♠A♦, check de la BB sur K♥7♣2♦ → MIS
 
 **Ouvert.** Limite de taille de Lovable inconnue (vue à la publication). SB contre BB à convertir et à ajouter dans
 `SPOTS` (`lib/flopLibSpot.ts`) quand il sera fini.
+
+## D67 — Compte des combinaisons à la river (valeur contre bluffs) · en cours · 2026-12-04
+
+**Pourquoi.** Vérification demandée par Remi après la vidéo de Chichi sur l'analyse d'une main (dessiner la range,
+puis compter ses mains de valeur et ses bluffs et les comparer à la cote). Le panneau « suivi de range »
+(`components/RangeTrackerPanel.tsx`) affiche déjà « valeur contre bluff », mais `categorizeRiverRange`
+(`engines/rangeFilterEngine.ts`) range les mains selon leur force avant le flop, sans regarder le board ni ta main :
+sur 9♥6♣3♠ K♣ A♥, le brelan de 6 y passe pour une main moyenne et Dame-Valet raté pour une bonne main. Les filtres du
+flop et de la turn du panneau ont le même défaut. Les chiffres affichés sont donc faux.
+
+**Étape 1 (calcul seul, validée par Remi).** `engines/comboCount.ts`, `comboCount` : à la river, chaque combinaison
+de la range adverse est comparée à ta main sur le board (`rank7`) : elle te bat (sa valeur), tu la bats (son bluff)
+ou égalité. Les poids comptent (une main jouée une fois sur deux = 0,5) ; une main qui contient une carte morte est
+ignorée. Équité nécessaire = mise / (pot final − rake), comme le conseiller (`engines/postflopAdvisor.ts`), rake cash
+5 % plafonné à 3 bb ; bluffs nécessaires = (e × (valeur + égalités) − égalités / 2) / (1 − e), soit valeur × e / (1 − e)
+sans égalité (109 de valeur face à 17 dans 23,5 → 46 sans rake, la vidéo arrondit à 47). Verdict : « paie » à 2 points
+ou plus au-dessus de l'équité nécessaire, « couche-toi » à 2 points ou plus en dessous, « limite » entre les deux
+(**seuil annoncé : 2 points**). Pas de compte hors de la river, sans range ou sans mise.
+Écartés : la force des mains par catégories (`strengthAt` : valeur, moyenne, bluff), qui ne dit pas si la main bat
+la tienne ; le filtre `filterByBet`, qui ramène les bluffs à la proportion théorique et rendrait le compte toujours
+« équilibré ».
+Tests : `src/test/comboCount.test.ts` (11), écrits avant le code et vus en échec ; un test corrigé (le rake de 5 % de
+57,5 bb fait 2,875 bb, sous le plafond, et non 3 bb : erreur du test, pas du code). Suite complète : les 6 tests lourds
+du solveur dépassent leur temps pendant le calcul de SB contre BB ; relancés seuls, ils passent.
+
+**À venir.** Étape 2 : le panneau utilise ce compte, avec des filtres du flop et de la turn qui regardent le board
+(aperçu avant toute modification). Étape 3, à décider : le compte dans la Décision synthétique à la river, avec un
+filtre « population » qui ne limite pas les bluffs.
