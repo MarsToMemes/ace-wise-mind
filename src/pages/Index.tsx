@@ -506,7 +506,8 @@ const Index = () => {
     preflopMissing: currentStreet === "Preflop" ? preflopMissing : null,
     postflop: currentStreet !== "Preflop" && !!postflopAdvice,
     multiway: !!postflopCtx?.endgameNote && !postflopCtx?.multiway, guard: !!endgameGuard,
-  }), [currentStreet, hole, userIdx, dealerIdx, effStack, cashCover.ok, solverPreflop, preflopMissing, postflopAdvice, postflopCtx, endgameGuard]);
+    flopLib: flopLib ? { answered: !!flopLib.view, loading: flopLib.skip === "FLOP_CHARGEMENT", gap: flopLib.gap } : null,
+  }), [currentStreet, hole, userIdx, dealerIdx, effStack, cashCover.ok, solverPreflop, preflopMissing, postflopAdvice, postflopCtx, endgameGuard, flopLib]);
   // lacunes des décisions de la main en cours : le conseil affiché juste avant chaque action du joueur
   const handGaps = useRef(new Map<string, Gap>());
   const gapsSeen = useRef<{ len: number; gaps: Gap[] }>({ len: 0, gaps: [] });

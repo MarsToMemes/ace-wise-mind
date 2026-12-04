@@ -23,9 +23,11 @@ export function useFlopLib(inp: FlopLibInput): FlopLibEntry | null {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileKey]);
   return useMemo(() => {
-    if (!q.query) return q.skip ? { view: null, skip: q.skip, why: q.why } : null;
+    if (!q.query) return q.skip ? { view: null, skip: q.skip, why: q.why, ...(q.gap ? { gap: q.gap } : {}) } : null;
     if (!loaded || loaded.key !== fileKey) return { view: null, skip: "FLOP_CHARGEMENT", why: null };
-    if (!loaded.file) return { view: null, skip: "FLOP_HORS_BIBLIOTHEQUE", why: "Bibliothèque de flops : fichier de ce flop introuvable." };
+    if (!loaded.file) {
+      return { view: null, skip: "FLOP_HORS_BIBLIOTHEQUE", why: "Bibliothèque de flops : fichier de ce flop introuvable.", gap: `${q.query.spotName} : flop absent de la bibliothèque` };
+    }
     return { ...flopLibAdvice(q.query, loaded.file), hand: pretty(q.query.hole) };
   }, [q, loaded, fileKey]);
 }

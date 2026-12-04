@@ -27,6 +27,8 @@ export interface GapInput {
   postflop?: boolean;               // un conseil après le flop est affiché
   multiway?: boolean;               // turn/river à 3 joueurs ou plus : pas de solveur de fin de main
   guard?: boolean;                  // garde-fou : bluff du solveur remplacé
+  /** Bibliothèque de flops (D72) : a-t-elle répondu, son fichier est-il en chargement, et sinon ce qui lui manque. */
+  flopLib?: { answered: boolean; loading?: boolean; gap?: string } | null;
 }
 
 /** Lacunes du conseil affiché. */
@@ -53,7 +55,13 @@ export function gapsOf(i: GapInput): Gap[] {
     return out;
   }
   if (!i.postflop) return out;
-  if (i.street === "Flop") out.push({ key: "flop", kind: "flop", label: "Flop : pas de solveur, conseil maison" });
+  if (i.street === "Flop") {
+    // D72 : la bibliothèque de flops a répondu → rien ; elle dit ce qui lui manque → la lacune précise ; elle charge, ou
+    // ta main est hors de la range calculée → rien ; sans information → l'ancien message
+    const fl = i.flopLib;
+    if (!fl) out.push({ key: "flop", kind: "flop", label: "Flop : pas de solveur, conseil maison" });
+    else if (!fl.answered && !fl.loading && fl.gap) out.push({ key: `flop|${fl.gap}`, kind: "flop", label: `Flop : ${fl.gap}` });
+  }
   if (i.multiway) out.push({ key: "multiway", kind: "multiway", label: "Turn ou river à 3 joueurs ou plus : pas de solveur, conseil maison" });
   if (i.guard) out.push({ key: "guard", kind: "guard", label: "Garde-fou : bluff du solveur remplacé contre un récréatif" });
   return out;

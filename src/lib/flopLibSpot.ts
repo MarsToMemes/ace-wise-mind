@@ -54,32 +54,39 @@ export interface FlopLibView {
 }
 
 const fmt = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
-const none = (skip: SkipCode | null, why: string | null = null) => ({ query: null, skip, why });
+/** Pas de requête. `gap` : ce qui manque à la bibliothèque, en court, pour l'onglet « À calculer » (D72). */
+const none = (skip: SkipCode | null, why: string | null = null, gap?: string) => ({ query: null, skip, why, ...(gap ? { gap } : {}) });
 
 /** La main correspond-elle à un spot de la bibliothèque ? Hors du flop ou hors cash : ni requête ni raison. */
-export function flopLibQuery(inp: FlopLibInput): { query: FlopLibQuery | null; skip: SkipCode | null; why: string | null } {
+export function flopLibQuery(inp: FlopLibInput): { query: FlopLibQuery | null; skip: SkipCode | null; why: string | null; gap?: string } {
   if (inp.street !== "Flop" || inp.analyzerMode !== "cash" || inp.board.length !== 3 || inp.hole.length !== 2 || inp.userIdx < 0) return none(null);
   const pos = (seat: number) => inp.positions[seat] ?? "";
   const pre = inp.steps.filter(s => s.action.street === "Preflop").map(s => s.action);
   const raises = pre.filter(a => a.type === "Raise" || a.type === "Bet");
-  if (raises.length !== 1) return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : seulement les pots relancés une fois (pas de 3-bet).");
+  if (raises.length !== 1) {
+    return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : seulement les pots relancés une fois (pas de 3-bet).",
+      raises.length === 0 ? "pot limpé : pas calculé" : "pot 3-bet : pas calculé");
+  }
   const raiseAt = pre.indexOf(raises[0]);
   const opener = raises[0].seatIdx;
-  if (pre.slice(0, raiseAt).some(a => a.type !== "Fold")) return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : pas de limp avant la relance.");
-  const spot = SPOTS[pos(opener)];
-  if (!spot) return none("FLOP_HORS_BIBLIOTHEQUE", `Bibliothèque de flops : ${pos(opener) || "ce joueur"} contre BB n'est pas encore calculé (BTN et CO contre BB seulement).`);
+  if (pre.slice(0, raiseAt).some(a => a.type !== "Fold")) return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : pas de limp avant la relance.", "limp puis relance : pas calculé");
   const callers = [...new Set(pre.slice(raiseAt + 1).filter(a => a.type !== "Fold").map(a => a.seatIdx))];
+  const pairGap = callers.length > 1 ? "plusieurs joueurs payent la relance : pas calculé"
+    : `${pos(opener) || "ce joueur"} relance, ${pos(callers[0]) || "un joueur"} paye : pas encore calculé`;
+  const spot = SPOTS[pos(opener)];
+  if (!spot) return none("FLOP_HORS_BIBLIOTHEQUE", `Bibliothèque de flops : ${pos(opener) || "ce joueur"} contre BB n'est pas encore calculé (BTN et CO contre BB seulement).`, pairGap);
   const bb = callers[0];
   if (callers.length !== 1 || pos(bb) !== "BB" || pre.slice(raiseAt + 1).some(a => a.seatIdx === bb && a.type !== "Call")) {
-    return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : seulement quand la BB est seule à payer la relance.");
+    return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : seulement quand la BB est seule à payer la relance.", pairGap);
   }
   if (inp.userIdx !== opener && inp.userIdx !== bb) return none(null);
   if (inp.effStack < DEPTH_RANGE[0] || inp.effStack >= DEPTH_RANGE[1]) {
-    return none("FLOP_HORS_BIBLIOTHEQUE", `Bibliothèque de flops : calculée à ${DEPTH} bb (tapis effectif : ${fmt(inp.effStack)} bb).`);
+    return none("FLOP_HORS_BIBLIOTHEQUE", `Bibliothèque de flops : calculée à ${DEPTH} bb (tapis effectif : ${fmt(inp.effStack)} bb).`,
+      `${spot.name}, tapis de ${Math.round(inp.effStack / 10) * 10} bb : calculé à ${DEPTH} bb`);
   }
   const flopSteps = inp.steps.filter(s => s.action.street === "Flop");
   if (flopSteps.some(s => s.action.seatIdx !== opener && s.action.seatIdx !== bb)) {
-    return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : un autre joueur agit au flop.");
+    return none("FLOP_HORS_BIBLIOTHEQUE", "Bibliothèque de flops : un autre joueur agit au flop.", "plusieurs joueurs au flop : pas calculé");
   }
   const openTo = raises[0].amountBB || 0;
   const notes = Math.abs(openTo - OPEN) > 0.05 ? [`Ouverture à ${fmt(openTo)} bb : la bibliothèque est calculée avec une ouverture à 2,5 bb.`] : [];
@@ -114,11 +121,12 @@ const amountOf = (label: string) => +(label.match(/([\d.]+)/)?.[1] ?? 0);
  * Suit les actions du flop dans l'arbre calculé jusqu'à ta décision, puis lit la stratégie de ta main. Une mise ou une
  * relance d'une autre taille prend la taille calculée la plus proche (en part du pot), avec une remarque.
  */
-export function flopLibAdvice(q: FlopLibQuery, file: CompactFlop): { view: FlopLibView | null; skip: SkipCode | null; why: string | null } {
+export function flopLibAdvice(q: FlopLibQuery, file: CompactFlop): { view: FlopLibView | null; skip: SkipCode | null; why: string | null; gap?: string } {
   const notes = [...q.notes];
   const path: number[] = [];
   const nodeAt = (p: number[]) => file.n.find(n => n.p.length === p.length && n.p.every((x, i) => x === p[i]));
-  const off = (why: string) => ({ view: null, skip: "LIGNE_HORS_ARBRE" as SkipCode, why: `Bibliothèque de flops : ${why}` });
+  const off = (why: string) => ({ view: null, skip: "LIGNE_HORS_ARBRE" as SkipCode, why: `Bibliothèque de flops : ${why}`,
+    gap: `${q.spotName} : ligne jouée hors de l'arbre calculé` });
   for (const a of q.flop) {
     const node = nodeAt(path);
     if (!node || node.w !== a.player) return off("la ligne jouée au flop n'est pas dans l'arbre calculé (ex. la BB mise la première).");

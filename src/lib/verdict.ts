@@ -21,6 +21,8 @@ export interface FlopLibEntry {
   why: string | null;
   /** Ta main, écrite pour la carte (« A♠A♦ »). */
   hand?: string;
+  /** Ce qui manque à la bibliothèque, en court, pour l'onglet « À calculer » (D72). */
+  gap?: string;
 }
 
 export interface VerdictInput {

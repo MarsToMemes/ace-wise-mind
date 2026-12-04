@@ -1892,3 +1892,25 @@ Tests : `src/test/historiquePlus.test.tsx` (8), écrits avant le code et vus en 
 de la limite écrit d'un coup un historique plein (2 000 enregistrements un par un seraient trop lents). Tests de
 l'historique, de l'export, des lacunes : 48 réussis ; types vérifiés. Aperçu (copie isolée, 1 640 mains d'exemple)
 montré à Remi.
+
+## D72 — « À calculer » : lacunes du flop précises, plus rien quand la bibliothèque répond · retenu · 2026-12-04
+
+**Pourquoi.** Défaut repéré dans le bilan des mains de Remi : au flop, l'onglet « À calculer » notait « Flop : pas de
+solveur, conseil maison » dès qu'un conseil était affiché, même quand la bibliothèque de flops (D66, BTN et CO contre BB)
+venait de répondre. `gapsOf` ne recevait pas la réponse de la bibliothèque. 223 lacunes « flop » dans l'export du 4/12.
+- `lib/flopLibSpot.ts` : chaque refus de la bibliothèque porte une étiquette courte `gap` (« pot 3-bet », « pot limpé »,
+  « limp puis relance », « plusieurs joueurs payent la relance », « UTG relance, BB paye : pas encore calculé »,
+  « BTN contre BB, tapis de 250 bb : calculé à 100 bb » arrondi à la dizaine, « ligne jouée hors de l'arbre calculé ») ;
+  les raisons longues (`why`) et les codes (`skip`) ne changent pas. `hooks/use-flop-lib.ts` la transmet (et « flop
+  absent de la bibliothèque » si le fichier manque).
+- `lib/gapLog.ts` : `gapsOf` reçoit `flopLib` (répondu, en chargement, étiquette). Répondu → aucune lacune ; étiquette →
+  « Flop : <étiquette> » ; en chargement, ou ta main hors de la range calculée, ou pas ton tour → rien ; sans information
+  → l'ancien message.
+Écartés : effacer d'office les anciennes lacunes « Flop : pas de solveur » (certaines étaient justes, le site ne peut pas
+les trier après coup ; Remi les efface d'un clic, son export en garde une copie) ; noter une lacune quand ta main est
+hors de la range calculée (calculer davantage n'y changerait rien).
+Aperçu sur les vraies mains de Remi (235 flops où il était encore dans le coup, script local, rien dans le dépôt) :
+19 flops calculés (13 BTN contre BB, 6 CO contre BB) qui ne sont plus comptés ; en tête de ce qui manque : pot 3-bet
+(51), pot limpé (46), plusieurs joueurs qui payent (26), limp puis relance (21), SB contre BB (13, en cours de calcul).
+Tests : `src/test/lacunesFlop.test.ts` (10), écrits avant le code et vus en échec (8 sur 10) ; tests de la bibliothèque
+de flops et des lacunes : 68 réussis ; types et lint vérifiés.
