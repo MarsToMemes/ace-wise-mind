@@ -200,6 +200,17 @@ export function secondaryTags(raw: Partial<Counters>, shown: Partial<Pick<Showdo
   return out;
 }
 
+/** Tags courts pour le HUD de la table (D68). */
+export const TAG_SHORT: Record<TagId, string> = {
+  donkeur: "Donk", limpRelance: "Limp-R", limpCall: "Limp-C", piegeur: "Piège",
+  lacheSousPression: "Lâche", neLachePas: "Collant", miseForce: "Mise=force", miseSansForce: "Mise≠force",
+};
+
+/** Les tags du HUD : les premiers, en version courte. */
+export function hudTags(c: Partial<Counters>, shown: Partial<Pick<ShowdownRecord, "events">>[] = [], max = 2): string[] {
+  return secondaryTags(c, shown).slice(0, max).map(t => TAG_SHORT[t.id]);
+}
+
 /** Tendance vue sur peu de mains (taux bruts, sans lissage) : large ou serré, relance ou paie. */
 function smallSampleHint(c: Counters): string {
   const out: string[] = [];
@@ -444,6 +455,19 @@ export function familyOf(c: Counters): Family {
   if (e.vpip < 0.18) return "regSerre";
   if (e.threeBet >= 0.1 || e.pfr >= 0.24) return "regAgressif";
   return "regCompetent";
+}
+
+/**
+ * Famille affichée (HUD, fiche, sélection de table) d'accord avec le profil (D68) : un payeur ou un fish au VPIP moyen
+ * reste récréatif même si sa famille, calculée à part, le range parmi les réguliers.
+ */
+export function effectiveFamily(c: Counters): Family {
+  const fam = familyOf(c);
+  if (isRecreational(fam)) return fam;
+  const { profile } = classify(c);
+  if (profile === "Station" || profile === "FishLimper") return "recPassif";
+  if (profile === "FishAgressif" || profile === "Maniac") return "recAgressif";
+  return fam;
 }
 
 /** Références d'un joueur correct (stats globales), et tolérance avant de signaler un écart. */

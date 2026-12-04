@@ -1774,3 +1774,29 @@ Résultats (synthétiques) à 6 / 15 / 60 mains : A FishLimper ; B Station ; C S
 Tests : `profilsJoueurs.test.ts` (cas A à G complétés) et `tagsJoueurs.test.ts` (14), écrits avant le code et vus en
 échec. Suite complète : 877 réussis ; 2 tests lourds du solveur en dépassement de temps pendant le calcul de SB contre
 BB, qui passent relancés seuls.
+
+**Phase 4 (conseils, HUD, sélection de table).**
+- Règles (`engines/exploitEngine.ts`, mode exploit, pondérées par la confiance de la fiche) :
+  - `P-FishAgressif` : paie plus large avec tes mains d'abattage, méfie-toi d'un piège, pas de gros bluffs ;
+  - `VKT-ValueFish` (fish limpeur ou agressif, quand tu mises) : value plus grosse et plus fine, pas de bluff de
+    frustration (la Station a déjà `P-Station`) ;
+  - `VKT-PassifReveil` : un passif (Station, Fish limpeur, ou agression 1,2 ou moins sur 6 actions et plus) qui mise
+    2/3 du pot et plus → couche l'overpair, pas de hero-call (bluffs estimés −20 points, équité requise +8) ;
+  - une règle par tag, seulement là où elle sert : `T-Donkeur` (face à son donk au flop quand tu as relancé : relance
+    3x), `T-LimpRelance` et `T-LimpCall` (quand il limpe), `T-Piegeur` (quand il checke vers toi), `T-LacheSousPression`
+    et `T-NeLachePas` (quand tu mises), `T-MiseForce` et `T-MiseSansForce` (face à sa grosse mise).
+- Famille affichée d'accord avec le profil (`effectiveFamily`) : un payeur ou un fish au VPIP moyen n'est plus rangé
+  parmi les réguliers (la famille se calcule à part et ne regardait que le VPIP). Utilisée par le HUD, la fiche, la
+  sélection de table, l'étiquette du mode exploit et le garde-fou anti-bluff du solveur de fin de main (le solveur
+  lui-même n'est pas modifié).
+- HUD : les deux premiers tags en version courte (« Donk », « Limp-R », « Piège », « Lâche », « Collant »…).
+- Fiche joueur : encadré « Ses tendances repérées » (tag, conseil, détail chiffré).
+- Sélection de table (`engines/tableAnalyzer.ts`) : un récréatif se reconnaît par la famille affichée ; la raison donne
+  son profil et ses tags (ex. « Donkor (Calling station, Donkeur) est juste à ta droite »). Règles inchangées : un fish
+  à ta droite, sinon deux récréatifs, une table de réguliers est à quitter.
+- Écarté : remplacer la famille par le profil partout (la famille reste la lecture simple « récréatif ou régulier » du
+  HUD et de la sélection de table).
+Tests : `src/test/conseilsFish.test.ts` (16), écrits avant le code et vus en échec ; un test corrigé (le reg d'exemple
+est « régulier compétent », pas « nit »). Suite complète : 888 réussis ; les tests lourds du solveur dépassent leur
+temps pendant le calcul de SB contre BB et passent relancés seuls. Aperçu (copie isolée, joueurs d'exemple) montré à
+Remi avant le commit.

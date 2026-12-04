@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { classify, tendencies, PROFILE_TIP, Profile, profileText, familyOf, FAMILY_LABEL, FAMILY_TIP, Family, referenceGaps } from "@/engines/playerStats";
+import { classify, tendencies, PROFILE_TIP, Profile, profileText, effectiveFamily, secondaryTags, FAMILY_LABEL, FAMILY_TIP, Family, referenceGaps } from "@/engines/playerStats";
 import { PlayerFile, updatePlayer } from "@/lib/playersStore";
 import { showdownInsights } from "@/engines/showdown";
 
@@ -17,7 +17,7 @@ const FAMILY_TONE: Record<Family, string> = {
 
 export function ProfileBadge({ p }: { p: PlayerFile }) {
   const { provisional, confidence } = classify(p.counters);
-  const fam = familyOf(p.counters);
+  const fam = effectiveFamily(p.counters);
   return (
     <Badge variant="outline" className={`text-[10px] ${FAMILY_TONE[fam]}`}>
       {FAMILY_LABEL[fam]}{provisional && fam !== "inconnu" ? " · provisoire" : ""} · confiance {confidence}
@@ -61,7 +61,20 @@ export function PlayerCard({ p, compact = false }: { p: PlayerFile; compact?: bo
         ))}
       </div>
 
-      <p className="text-sm"><span className="text-primary font-medium">Contre lui : </span>{FAMILY_TIP[familyOf(p.counters)]}</p>
+      <p className="text-sm"><span className="text-primary font-medium">Contre lui : </span>{FAMILY_TIP[effectiveFamily(p.counters)]}</p>
+      {secondaryTags(p.counters, p.shown).length > 0 && (
+        <div className="space-y-1">
+          <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Ses tendances repérées</div>
+          <ul className="space-y-1 text-sm">
+            {secondaryTags(p.counters, p.shown).map(t => (
+              <li key={t.id}>
+                <span className="inline-block rounded border border-primary/40 px-1.5 text-[11px] text-primary mr-1.5">{t.label}</span>
+                {t.advice} <span className="text-[11px] text-muted-foreground">({t.detail})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         Style détaillé : {profileText(c)}{profile !== "Unknown" ? ` — ${PROFILE_TIP[profile]}` : ""}
       </p>

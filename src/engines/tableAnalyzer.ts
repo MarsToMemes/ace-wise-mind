@@ -5,7 +5,7 @@
 // Les sièges sont numérotés dans le sens des aiguilles d'une montre : le siège i+1
 // est à gauche du siège i (comme sur la table de l'analyseur : BTN → SB → BB).
 
-import { Counters, familyOf, isRecreational, Family, FAMILY_LABEL } from "@/engines/playerStats";
+import { Counters, effectiveFamily, isRecreational, Family, FAMILY_LABEL, classify, PROFILE_LABEL, secondaryTags } from "@/engines/playerStats";
 
 export type TableGrade = "excellente" | "bonne" | "moyenne" | "quitter" | "inconnue";
 
@@ -26,11 +26,18 @@ const fishWeight = (c: Counters) => (c.hands >= 15 ? 1 : 0.5);
 export function analyzeTable(seatCount: number, heroSeat: number, seats: Record<number, SeatInfo | undefined>): TableAnalysis {
   const right = (heroSeat - 1 + seatCount) % seatCount;
   const fam: Record<number, Family> = {};
-  for (const [k, v] of Object.entries(seats)) if (v && +k !== heroSeat) fam[+k] = familyOf(v.counters);
+  for (const [k, v] of Object.entries(seats)) if (v && +k !== heroSeat) fam[+k] = effectiveFamily(v.counters);
   const fishSeats = Object.keys(fam).map(Number).filter(i => isRecreational(fam[i]));
   const known = Object.keys(fam).filter(i => fam[+i] !== "inconnu").length;
   const weight = fishSeats.reduce((s, i) => s + fishWeight(seats[i]!.counters), 0);
   const name = (i: number) => seats[i]?.name ?? `siège ${i + 1}`;
+  // profil détaillé et tags du récréatif (D68), sinon sa famille
+  const describe = (i: number) => {
+    const c = seats[i]!.counters;
+    const { profile } = classify(c);
+    const tags = secondaryTags(c).map(t => t.label);
+    return [profile !== "Unknown" ? PROFILE_LABEL[profile] : FAMILY_LABEL[fam[i]].toLowerCase(), ...tags].join(", ");
+  };
   const reasons: string[] = [];
 
   if (heroSeat < 0) {
@@ -38,7 +45,7 @@ export function analyzeTable(seatCount: number, heroSeat: number, seats: Record<
   }
 
   if (fishSeats.includes(right) && fishWeight(seats[right]!.counters) >= 0.5) {
-    reasons.push(`${name(right)} (${FAMILY_LABEL[fam[right]].toLowerCase()}) est juste à ta droite : tu parles après lui à chaque main.`);
+    reasons.push(`${name(right)} (${describe(right)}) est juste à ta droite : tu parles après lui à chaque main.`);
     reasons.push("C'est contre lui que tu gagnes le plus (4 à 6 fois plus qu'à ta gauche).");
     if (seats[right]!.counters.hands < 15) reasons.push("Profil encore provisoire : confirme-le sur quelques mains de plus.");
     return { grade: "excellente", title: "Excellente table", reasons, fishSeats, rightSeat: right };

@@ -81,7 +81,7 @@ import { CASH_RAKE } from "@/core/rake";
 import { emptyNodeAdvice } from "@/engines/emptyNodeAdvice";
 import { handKey } from "@/lib/baseEquity";
 import { runExploits, deriveLine, HeroStrength } from "@/engines/exploitEngine";
-import { classify, familyOf, FAMILY_SHORT, Family } from "@/engines/playerStats";
+import { classify, effectiveFamily, hudTags, FAMILY_SHORT, Family } from "@/engines/playerStats";
 import { analyzeBoard } from "@/engines/boardTexture";
 import { actsFirstPostflop } from "@/engines/matchupRanges";
 import { usePlayers } from "@/hooks/use-players";
@@ -485,7 +485,7 @@ const Index = () => {
   const endgameGuard = useMemo(() => {
     const vf = exploit.villainFile;
     if (endgame.status !== "done" || !endgame.result || hole.length < 2 || !vf) return null;
-    const fam = familyOf(vf.counters);
+    const fam = effectiveFamily(vf.counters);
     if (!bluffGuard(endgame.result, fam, strengthAt(hole, board))) return null;
     return `Garde-fou : le solveur voulait bluffer, mais ${vf.name} est un ${FAMILY_LABEL[fam].toLowerCase()} qui paie trop pour qu'un bluff rapporte. Conseil maison à la place.`;
   }, [endgame, exploit.villainFile, hole, board]);
@@ -519,8 +519,9 @@ const Index = () => {
       const p = seatPlayers[i] ? playerFiles[seatPlayers[i]] : undefined;
       if (!p || i === userIdx) return undefined;
       const { provisional } = classify(p.counters);
-      const fam = familyOf(p.counters);
-      return { name: p.name, profile: `${FAMILY_SHORT[fam]}${provisional && fam !== "inconnu" ? "?" : ""} · ${p.counters.hands}`, tone: TONE[fam] };
+      const fam = effectiveFamily(p.counters);
+      const tags = hudTags(p.counters, p.shown);
+      return { name: p.name, profile: `${FAMILY_SHORT[fam]}${provisional && fam !== "inconnu" ? "?" : ""} · ${p.counters.hands}${tags.length ? ` · ${tags.join(" ")}` : ""}`, tone: TONE[fam] };
     });
   }, [tableSize, seatPlayers, playerFiles, userIdx]);
 
@@ -968,7 +969,7 @@ const Index = () => {
         mode: exploitSettings.mode,
         items: exploit.items,
         adjust: exploit.adjust,
-        familyLabel: exploit.villainFile ? FAMILY_LABEL[familyOf(exploit.villainFile.counters)] : undefined,
+        familyLabel: exploit.villainFile ? FAMILY_LABEL[effectiveFamily(exploit.villainFile.counters)] : undefined,
         villainName: exploit.villainFile?.name,
         villainId: exploit.villainId,
         villainOptions: (tablePlayers.length ? tablePlayers : Object.keys(playerFiles)).map(id => playerFiles[id]).filter(Boolean),
