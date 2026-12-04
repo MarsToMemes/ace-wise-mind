@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { RangeGrid, RangeCombo } from "@/components/RangeGrid";
-import {
-  initializePreflopRange, applyCardRemoval,
-  filterByFlopAction, filterByTurnAction, categorizeRiverRange,
-} from "@/engines/rangeFilterEngine";
+import { getRange } from "@/engines/matchupRanges";
+import { trackerCombos, toGrid, type BluffLevel } from "@/engines/rangeTrackerCount";
+import { comboCount } from "@/engines/comboCount";
+import type { RakeRule } from "@/core/rake";
 import {
   analyzeBluffDetailed, classifySizing,
   type VillainType, type PositionRel,
@@ -24,6 +24,8 @@ interface Props {
   board: string[];
   potBB?: number;
   texture?: "Dry" | "Semi-wet" | "Wet";
+  /** Rake du cash (absent en tournoi). */
+  rake?: RakeRule | null;
 }
 
 type FT = "Bet" | "Check" | null;
@@ -53,7 +55,7 @@ function detectRunoutFlags(board: string[]) {
   return { paired, flushCompleted, straightCompleted, scareCardBroadway, lowCard, brickRiver };
 }
 
-export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet" }: Props) {
+export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet", rake = null }: Props) {
   const [villainPosition, setVillainPosition] = useState("BTN");
   const [colorMode, setColorMode] = useState<"probability" | "category">("probability");
   const [flopAction, setFlopAction] = useState<FT>(null);
@@ -82,22 +84,30 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
   const [isBlockBet, setIsBlockBet] = useState(false);
   const [isAllIn, setIsAllIn] = useState(false);
 
-  const range = useMemo<RangeCombo[]>(() => {
-    let r = initializePreflopRange(villainPosition);
-    if (board.length >= 3 && flopAction) r = filterByFlopAction(r, flopAction);
-    if (board.length >= 4 && turnAction) r = filterByTurnAction(r, turnAction);
-    if (board.length === 5 && riverSizeBB > 0) r = categorizeRiverRange(r, board);
-    r = applyCardRemoval(r, [...hole, ...board]);
-    return r;
-  }, [villainPosition, flopAction, turnAction, riverSizeBB, board, hole]);
+  const [bluffLevel, setBluffLevel] = useState<BluffLevel>("normal");
+  // Les ranges d'ouverture arrivent avec la bibliothèque préflop (ou changent dans « Mes ranges ») : on recalcule.
+  const [rangesVersion, setRangesVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setRangesVersion(v => v + 1);
+    window.addEventListener("ace:myRanges", bump);
+    return () => window.removeEventListener("ace:myRanges", bump);
+  }, []);
+  const combos = useMemo(() => trackerCombos({
+    weights: getRange(`open:${villainPosition}`).weights, board, hole,
+    flop: flopAction, turn: turnAction, riverBet: riverSizeBB > 0, villainIP: relPosition === "IP", bluffs: bluffLevel,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [villainPosition, flopAction, turnAction, riverSizeBB, relPosition, bluffLevel, rangesVersion, board.join(), hole.join()]);
+  const range = useMemo<RangeCombo[]>(() => toGrid(combos, hole, board), [combos, hole, board]);
+  const count = useMemo(() => comboCount({ hero: hole, board, villain: combos, potBefore: potBB, bet: riverSizeBB, rake }),
+    [combos, hole, board, potBB, riverSizeBB, rake]);
 
   useEffect(() => {
     if (board.length === 5 && riverSizeBB > 0) setColorMode("category");
   }, [board.length, riverSizeBB]);
 
-  const totalCombos = range.reduce((s, c) => s + c.combos, 0);
-  const valueCombos = range.filter(c => c.category === "value").reduce((s, c) => s + c.combos, 0);
-  const bluffCombos = range.filter(c => c.category === "bluff").reduce((s, c) => s + c.combos, 0);
+  const totalCombos = Math.round(combos.reduce((s, c) => s + c.w, 0));
+  const valueCombos = count ? Math.round(count.beatsYou) : 0;
+  const bluffCombos = count ? Math.round(count.youBeat) : 0;
 
   const riverBet = board.length === 5 && riverSizeBB > 0;
   const runout = useMemo(() => detectRunoutFlags(board), [board]);
@@ -168,16 +178,37 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
 
       <div className="flex gap-2">
         <Button size="sm" variant={colorMode === "probability" ? "default" : "outline"} onClick={() => setColorMode("probability")}>Heat Map</Button>
-        <Button size="sm" variant={colorMode === "category" ? "default" : "outline"} onClick={() => setColorMode("category")}>Value / Bluff</Button>
+        <Button size="sm" variant={colorMode === "category" ? "default" : "outline"} onClick={() => setColorMode("category")}>Te bat / Tu bats</Button>
       </div>
+      {board.length === 5 && riverSizeBB > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Ses bluffs à la river (mains sans paire qui misent) :</span>
+          {(["peu", "normal", "beaucoup"] as BluffLevel[]).map(l => (
+            <Button key={l} size="sm" variant={bluffLevel === l ? "default" : "outline"} onClick={() => setBluffLevel(l)}>
+              {l === "peu" ? "Peu (1 sur 4)" : l === "normal" ? "Normal (1 sur 2)" : "Beaucoup (toutes)"}
+            </Button>
+          ))}
+        </div>
+      )}
 
       <RangeGrid range={range} colorMode={colorMode} />
 
       <div className="grid grid-cols-3 gap-3 text-center">
-        <Stat label="Total Combos" value={totalCombos} />
-        <Stat label="Value Combos" value={valueCombos} className="text-green-600" />
-        <Stat label="Bluff Combos" value={bluffCombos} className="text-red-600" />
+        <Stat label="Combinaisons" value={totalCombos} />
+        <Stat label="Te battent (sa valeur)" value={valueCombos} className="text-green-600" />
+        <Stat label="Tu bats (ses bluffs)" value={bluffCombos} className="text-red-600" />
       </div>
+
+      {count && (
+        <div className={`rounded-lg border p-3 space-y-1 text-sm ${count.verdict === "call" ? "border-green-600/50 bg-green-500/10" : count.verdict === "fold" ? "border-red-600/50 bg-red-500/10" : "border-amber-500/50 bg-amber-500/10"}`}>
+          <p className="font-semibold">
+            Compte des combinaisons : {count.verdict === "call" ? "paie" : count.verdict === "fold" ? "couche-toi" : "limite"}
+          </p>
+          <p>Il te bat avec {fr1(count.beatsYou)} combinaisons, tu en bats {fr1(count.youBeat)}{count.ties > 0 ? `, ${fr1(count.ties)} à égalité` : ""}.</p>
+          <p>Pour payer {fr1(riverSizeBB)} bb dans {fr1(potBB)} bb, il te faut {fr1(count.required * 100)} % d'équité{rake ? " (rake compris)" : ""} : il lui faut au moins {Math.ceil(count.bluffsNeeded)} bluffs. Ton équité contre cette range : {fr1(count.equity * 100)} %.</p>
+          <p className="text-xs text-muted-foreground">Hypothèses : range d'ouverture {villainPosition} du site (celle de « Mes ranges » si tu l'as modifiée), filtrée à chaque street selon le board ; à la river, il mise toujours top paire et mieux, une petite paire 1 fois sur 4, une main sans paire selon le réglage ci-dessus.</p>
+        </div>
+      )}
 
       {/* Bluff Detection Inputs */}
       <div className="rounded-lg border p-3 space-y-3 bg-muted/20">
@@ -234,7 +265,7 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
             {analysis.potOddsPct != null && (
               <p>• Break-even equity needed: <span className="font-mono">{analysis.potOddsPct.toFixed(1)}%</span></p>
             )}
-            <p>• Range: {valueCombos} value vs {bluffCombos} bluff combos</p>
+            {count && <p>• Compte : {valueCombos} te battent, tu en bats {bluffCombos}</p>}
           </div>
 
           {analysis.adjustments.length > 0 && (
@@ -271,6 +302,8 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
     </Card>
   );
 }
+
+const fr1 = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
 
 function FieldSelect({ label, value, onChange, options }: {
   label: string; value: string; onChange: (v: string) => void; options: string[];

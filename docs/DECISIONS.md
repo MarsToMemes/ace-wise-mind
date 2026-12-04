@@ -1640,7 +1640,7 @@ Essai sur le site local : BTN, A♠A♦, check de la BB sur K♥7♣2♦ → MIS
 **Ouvert.** Limite de taille de Lovable inconnue (vue à la publication). SB contre BB à convertir et à ajouter dans
 `SPOTS` (`lib/flopLibSpot.ts`) quand il sera fini.
 
-## D67 — Compte des combinaisons à la river (valeur contre bluffs) · en cours · 2026-12-04
+## D67 — Compte des combinaisons à la river (valeur contre bluffs) · retenu (étapes 1 et 2) · 2026-12-04
 
 **Pourquoi.** Vérification demandée par Remi après la vidéo de Chichi sur l'analyse d'une main (dessiner la range,
 puis compter ses mains de valeur et ses bluffs et les comparer à la cote). Le panneau « suivi de range »
@@ -1664,6 +1664,31 @@ Tests : `src/test/comboCount.test.ts` (11), écrits avant le code et vus en éch
 57,5 bb fait 2,875 bb, sous le plafond, et non 3 bb : erreur du test, pas du code). Suite complète : les 6 tests lourds
 du solveur dépassent leur temps pendant le calcul de SB contre BB ; relancés seuls, ils passent.
 
-**À venir.** Étape 2 : le panneau utilise ce compte, avec des filtres du flop et de la turn qui regardent le board
-(aperçu avant toute modification). Étape 3, à décider : le compte dans la Décision synthétique à la river, avec un
-filtre « population » qui ne limite pas les bluffs.
+**Étape 2 (panneau, aperçu validé par Remi).** `engines/rangeTrackerCount.ts` : `trackerCombos` déplie la range
+d'ouverture de l'adversaire en combinaisons (sans les cartes mortes), puis la filtre selon le board :
+- mise au flop ou à la turn : top paire et mieux 1, autre paire 0,6, tirage de 4 outs et plus 1 (bluffs naturels), main
+  sans rien selon ses bluffs ;
+- check : filtre du site (`filterByLine` : check derrière ou check en premier, selon sa position) ;
+- mise à la river : top paire et mieux 1, petite paire 0,25, main sans rien selon ses bluffs ;
+- ses bluffs, réglés dans le panneau : peu 0,25, normal 0,5 (par défaut), beaucoup 1.
+**Seuils annoncés : 0,6, 0,25, et 0,25 / 0,5 / 1.** `toGrid` regroupe par case de la grille ; à la river, chaque case
+est colorée selon ta main (te bat, tu bats, égalité). `components/RangeTrackerPanel.tsx` : range d'ouverture du site
+(`getRange("open:POS")`, la bibliothèque préflop, ou « Mes ranges » si Remi l'a modifiée), recalculée quand la
+bibliothèque arrive (événement `ace:myRanges`) ; encadré du compte (verdict, combinaisons, équité nécessaire, bluffs
+nécessaires, hypothèses) ; rake du cash passé par la page, aucun en tournoi. Légende de la grille en français
+(`components/RangeGrid.tsx`, utilisée seulement par ce panneau). L'analyse de bluff existante (« Bluff Detection »)
+reste à côté, inchangée.
+Coup de la vidéo (BTN mise flop, turn, puis 17 dans 23,5 ; 31,1 % nécessaires) : peu → couche-toi (24 %), normal →
+limite (32,5 %), beaucoup → paie (42,6 %), comme la vidéo.
+Écartés : la liste d'ouverture écrite en dur du panneau (`rangeFilterEngine`, trop étroite : sans Dame-10 ni Valet-10
+dépareillés, le verdict était « couche-toi » quel que soit le réglage) ; `filterByLine` pour les mises (main sans rien
+réduite de moitié à chaque street, quel que soit l'adversaire) ; un compte « équilibré » (`filterByBet`).
+Les anciennes fonctions de `rangeFilterEngine` (filtres et classement par force préflop) ne sont plus utilisées ;
+laissées en place (pas de suppression en masse).
+Tests : `src/test/rangeTrackerCount.test.ts` (9), écrits avant le code et vus en échec ; un test corrigé (il utilisait
+A♦9♦ alors que le 9♦ est ta carte). Suite complète : 802 réussis, 7 tests lourds du solveur en dépassement de temps
+pendant le calcul de SB contre BB ; relancés seuls, ils passent. Site local : page chargée sans erreur de console,
+panneau affiché ; la main complète a été vérifiée sur l'aperçu, pas sur la page principale.
+
+**À venir.** Étape 3, à décider : le compte dans la Décision synthétique à la river, avec un filtre « population »
+qui ne limite pas les bluffs.

@@ -1281,6 +1281,7 @@ const Index = () => {
                       board={board}
                       potBB={dynamicPot}
                       texture={(engine?.texture as "Dry" | "Semi-wet" | "Wet") ?? "Semi-wet"}
+                      rake={analyzerMode === "cash" ? CASH_RAKE : null}
                     />
 
                     <JamFoldPanel

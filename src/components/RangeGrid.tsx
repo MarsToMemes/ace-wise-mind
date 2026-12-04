@@ -79,9 +79,9 @@ export function RangeGrid({ range, colorMode, onHandClick, showCombos = true }: 
       <div className="flex flex-wrap gap-3 text-xs">
         {colorMode === "category" ? (
           <>
-            <Legend swatch="bg-green-500" label="Value" />
-            <Legend swatch="bg-yellow-400" label="Medium" />
-            <Legend swatch="bg-red-500" label="Bluff" />
+            <Legend swatch="bg-green-500" label="Te bat" />
+            <Legend swatch="bg-yellow-400" label="Égalité" />
+            <Legend swatch="bg-red-500" label="Tu bats" />
           </>
         ) : (
           <>
