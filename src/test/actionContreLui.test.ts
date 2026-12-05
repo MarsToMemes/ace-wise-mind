@@ -49,9 +49,9 @@ describe("c'est à toi de miser", () => {
     expect(plan(STATION, { stackLeft: 100 })).toMatchObject({ verb: "MISE", size: "le pot · 10 BB" });
     expect(plan(STATION, { stackLeft: 200 })).toMatchObject({ size: "70 % · 7 BB" });
   });
-  it("main moyenne : 33 % (25 % à la river)", () => {
-    expect(plan(STATION, { heroStrength: "medium" })).toMatchObject({ verb: "MISE", size: "33 % · 3,3 BB" });
-    expect(plan(STATION, { heroStrength: "medium", street: "River" })).toMatchObject({ size: "25 % · 2,5 BB" });
+  it("main moyenne contre une Station (un payeur) : 66 %, et 50 % à la river sans calcul (D79 ; 33 % et 25 % avant)", () => {
+    expect(plan(STATION, { heroStrength: "medium" })).toMatchObject({ verb: "MISE", size: "66 % · 6,6 BB" });
+    expect(plan(STATION, { heroStrength: "medium", street: "River" })).toMatchObject({ size: "50 % · 5 BB" });
   });
   it("rien : check, pas de bluff ; contre un « Lâche sous pression » : bluff 50 %", () => {
     expect(plan(STATION, { heroStrength: "weak" })!.verb).toBe("CHECK");

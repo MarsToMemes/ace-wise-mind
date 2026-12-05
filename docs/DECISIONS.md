@@ -2106,3 +2106,51 @@ Tests : `src/test/sb3betOuCouche.test.ts` (10), écrits avant le code et vus en 
 Tests des règles d'exploit, des fiches, des panneaux et de la page : 32 fichiers, 277 réussis ; types et lint vérifiés.
 Aperçu (copie isolée, main rejouée : maniac au bouton qui ouvre à 3,5 bb, toi en SB avec V♥10♥, régulier en BB) :
 « Action contre lui » → « 3-BET 17,5 BB, depuis la SB, 3-bet ou couche-toi… » ; le conseil « Pourquoi » dit la même chose.
+
+## D79 — Tailles de value contre un payeur · phases 1 et 2 · retenu · 2026-12-05
+
+**Pourquoi.** Short Kill Tilt (Winamax Series, top paire D-10 misée sur trois streets contre un joueur collant, payée à
+la river par A-7) : contre un payeur, on mise fin et large, et plus gros. La « Taille de value » (D75) supposait que
+tout le monde paie pareil (phase 3 de D75, mise de côté).
+`engines/valueSizing.ts` : `valueSizing({ …, payer })` et `otherPairCall(pct, payer)`. **Seuils annoncés** : contre un
+payeur, une paire autre que la top paire paie toujours jusqu'à 50 % du pot, 8 fois sur 10 à 75 %, 6 fois sur 10 au-delà
+(joueur normal inchangé : 1 ; 0,9 ; 0,7 ; 0,4 ; 0,15). Top paire et mieux toujours ; sans paire, jamais.
+`engines/exploitPlan.ts` : `isPayer` (profil Station, tag « Ne lâche pas », ou abattage 38 % et plus sur 5 occasions et
+plus : la définition de D69, désormais partagée). `lib/valueSizeAdvice.ts` : la ligne « Taille de value » prend le
+modèle payeur quand la fiche de l'adversaire est celle d'un payeur, et ajoute « Il paie beaucoup : ses paires moyennes
+paient aussi les grosses mises. » (`pages/Index.tsx`).
+Essai (même range que D75 : BB qui défend 35 %, check-call flop, check-check turn, check river ; D♥10♦6♣-3♣-R♠, pot
+10 bb) : D-6 deux paires 50 % → **100 %** (+2,35 → +4,12 bb) ; R-V top paire 50 % → **75 %** ; AA 50 % → 75 % ;
+brelan de 6 75 % → 100 % ; D-9 deuxième paire 25 % → 50 % (presque nul dans les deux cas).
+Écarté pour l'instant : retirer plus de mains fortes de la range d'un passif qui ne fait que checker et payer (filtre de
+range commun à tout le site, solveur compris) ; à traiter à part.
+Tests : `src/test/valuePayeur.test.ts` (6), écrits avant le code et vus en échec (4 sur 6) ; deux erreurs de mon test
+corrigées après le code : la ligne écrit « Il paie beaucoup » (majuscule) ; le « non payeur » d'exemple était classé
+Station par le site (il se couche rarement aux c-bets), remplacé par un régulier serré. Tests des tailles, des règles
+d'exploit et de la page : 34 fichiers, 291 réussis ; types et lint vérifiés. « Action contre lui » ne change pas encore
+(phase 2).
+**Phase 2 (« Action contre lui »).** `engines/exploitPlan.ts` : main **moyenne** contre un payeur : **66 %** au flop et à
+la turn (`PLAN_SIZES.payerThin`, seuil annoncé) ; à la river, la taille calculée contre sa range (`riverValuePct`,
+modèle payeur), **50 %** sans calcul (`PLAN_SIZES.payerRiver`), CHECK si le calcul dit qu'aucune mise ne rapporte.
+Contre un fish qui n'est pas un payeur : 33 % puis 25 %, inchangé ; main forte : 70 % ou « pot, pot, tapis », inchangé.
+`pages/Index.tsx` : le plan reçoit la taille river calculée (`exploitPlanShown`, même range que la ligne « Taille de
+value », `postflopContext.blockerRange`).
+Ancien test mis à jour, voulu : `actionContreLui.test.ts` (« main moyenne : 33 % (25 % à la river) » contre une
+Station, qui est un payeur) attend maintenant 66 % et 50 %.
+Constat de l'aperçu : le classement du moteur (`lib/pokerEngine.ts`, non modifié) met souvent une top paire en
+tête-à-tête dans « forte » (board sec, ou équité ≥ 65 %), et D-9-8-7 avec D-10 dans « tirage » ; la nouvelle règle
+« main moyenne » joue donc surtout avec des paires plus faibles ou sur des boards humides. Avec la top paire D♠5♣
+(D♥V♥9♣-2♠-4♦ et D♥9♦3♣-2♠-7♥, Station en BB qui checke la river), « Action contre lui » reste « MISE 70 % » (main
+forte), alors que la ligne « Taille de value » trouve 50 % meilleur (+2,23 bb contre +1,76 à 75 %) : écart signalé à Remi.
+Tests : `src/test/valuePayeurPlan.test.ts` (6), écrits avant le code et vus en échec (4 sur 6). Tests des tailles, des
+règles d'exploit et de la page : 35 fichiers, 297 réussis ; types vérifiés ; lint inchangé (2 erreurs anciennes de
+`pages/Index.tsx`).
+**Extension demandée par Remi après l'aperçu.** À la river, quand la page fournit la taille calculée
+(`riverValuePct`), une main **forte ou très forte** contre un fish la prend aussi (payeur : modèle payeur ; sinon :
+modèle normal de D75), au lieu des 70 % fixes ou de « pot, pot, tapis » ; CHECK si aucune mise ne rapporte. Sans calcul,
+et au flop et à la turn : inchangé. La main moyenne contre un fish qui n'est pas payeur garde la value fine de D69 (25 %)
+même si la ligne « Taille de value » calcule autre chose : écart restant, signalé.
+Tests : 4 de plus dans `valuePayeurPlan.test.ts` (10 au total), écrits avant le code et vus en échec (3 sur 4). Tests
+des tailles, des règles d'exploit et de la page : 35 fichiers, 301 réussis ; types vérifiés ; lint inchangé. Aperçu
+(D♠5♣ sur D♥V♥9♣-2♠-4♦, Station en BB qui checke la river) : « Action contre lui » « MISE 50 % · 10,8 BB, taille calculée
+contre sa range » et la ligne « Taille de value : 50 % » disent la même chose ; à la turn, « MISE 70 % » inchangé.

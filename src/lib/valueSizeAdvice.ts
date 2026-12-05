@@ -16,6 +16,8 @@ export interface ValueSizeAdviceInput {
   villain: Combo[] | null | undefined;
   /** Pot avant ta mise (bb). */
   pot: number;
+  /** C'est un payeur, d'après sa fiche (D79). */
+  payer?: boolean;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -33,7 +35,7 @@ export function withSolverNote(a: BlockerAdvice | null, solverAnswered: boolean)
 export function valueSizeAdvice(i: ValueSizeAdviceInput): BlockerAdvice | null {
   if (i.street !== "River" || i.opponents !== 1 || i.toCall > 0 || !i.villain?.length) return null;
   if (i.heroStrength !== "medium" && i.heroStrength !== "strong" && i.heroStrength !== "nuts") return null;
-  const r = valueSizing({ hero: i.hole, board: i.board, villain: i.villain, pot: i.pot });
+  const r = valueSizing({ hero: i.hole, board: i.board, villain: i.villain, pot: i.pot, payer: i.payer });
   if (!r) return null;
   if (!r.best) {
     return { tone: "neutre", text: "Taille de value : check. Contre sa range, aucune mise ne rapporte : ce qui paie te bat trop souvent, ou il ne paie avec rien." };
@@ -42,6 +44,6 @@ export function valueSizeAdvice(i: ValueSizeAdviceInput): BlockerAdvice | null {
   const others = r.options.filter(o => o.pct !== b.pct).map(o => `${o.pct === 100 ? "le pot" : `${o.pct} %`} ${ev(o.ev)}`).join(", ");
   return {
     tone: "bon",
-    text: `Taille de value : ${b.pct} % (${bb(b.betBB)}), gain moyen ${ev(b.ev)} : il paie ${pct(b.callShare)} du temps et tu bats ${pct(b.winShare)} de ce qui paie. Autres tailles : ${others}.`,
+    text: `Taille de value : ${b.pct} % (${bb(b.betBB)}), gain moyen ${ev(b.ev)} : il paie ${pct(b.callShare)} du temps et tu bats ${pct(b.winShare)} de ce qui paie. Autres tailles : ${others}.${i.payer ? " Il paie beaucoup : ses paires moyennes paient aussi les grosses mises." : ""}`,
   };
 }
