@@ -1948,3 +1948,41 @@ panneau, du contexte après le flop et des bloqueurs : 24 fichiers, 126 réussis
 isolée, trois mains rejouées depuis l'historique sur K♥9♥4♥-2♣-7♦, BB qui checke la river) : A♥3♠ « mauvais bluff »
 (12 tirages ratés sur 37 retirés), Q♠V♣ « mauvais bluff », A♣2♦ (paire de 2, main moyenne) sans ligne. Les combinaisons
 étaient d'abord affichées avec une décimale (« 12,3 sur 37,2 ») : arrondies à l'unité après l'aperçu.
+
+## D74 — Bloqueurs quand tu paies (river) · phases 1 et 2 · retenu · 2026-12-05
+
+**Pourquoi.** Short Kill Tilt (« call non linéaire ») : face à un tapis à la river sur R-D-x, coucher R-10 avec un pique,
+qui retire à l'adversaire ses bluffs (A-10, V-10, tirages pique ratés), et payer plutôt R-7. Miroir de D73.
+`engines/bluffBlockers.ts`, `callBlockers({ hero, board, villain })` : sur sa range de mise à la river AVANT tes cartes,
+chaque main est de la value si elle te bat, un bluff si tu la bats ; on compte ce que tes cartes lui retirent.
+- Résultat : part retirée de sa value et de ses bluffs, ton équité sans l'effet de tes cartes puis la vraie (égalités
+  pour moitié), familles touchées (value : paires, deux paires, brelans… ; bluffs : tirages ratés, petites paires, mains
+  sans valeur).
+- **Seuil annoncé** : même écart que D73 (`BLOCKER_EDGE`, 5 points). « Bon » pour payer si tu retires au moins 5 points
+  de plus de sa value que de ses bluffs, « mauvais » à l'inverse, « neutre » entre les deux. River seulement.
+- Le compte des combinaisons (D67) retire déjà tes cartes : son verdict ne change pas ; ce calcul explique l'effet.
+Écartés : changer le verdict du compte ou l'action (déjà justes) ; la turn (payer y dépend aussi des cartes à venir).
+Essai sur la range du suivi de range (BTN 43 %, mise flop, turn et river, bluffs « normal », R♦D♠4♠-2♥-5♣) : R♥10♠
+« neutre » (20 % de ses bluffs, 23 % de sa value : dans ce modèle, ses mises river comptent aussi des petites paires que
+le 10 retire), R♥7♥ « bon » (équité 42 % → 47 %). Le verdict dépend de la range supposée, comme en D73 ; dans la range
+polarisée de la vidéo (tapis), R-10 sort « mauvais ».
+Tests : `src/test/bloqueursCall.test.ts` (5), écrits avant le code et vus en échec ; un test corrigé après le code
+(les 2 mains fortes retirées par R♥7♥ sont dans deux familles, une paire meilleure et deux paires, pas une seule).
+Tests des bloqueurs et du compte des combinaisons : 36 réussis ; types et lint vérifiés. Rien n'est affiché (phase 2).
+**Phase 2 (affichage).** `lib/blockerAdvice.ts` : `callBlockerText` (texte : verdict, part retirée de ses bluffs et de
+sa value, famille la plus touchée, « ton équité est de X % au lieu de Y % si tes cartes ne retiraient rien ») et
+`callBlockerAdvice` (Décision synthétique, même emplacement que la ligne bluff de D73, data-testid `blockers-line`) :
+river, face à sa mise, tête-à-tête, main moyenne ou forte (pas la main très forte, qui paie toujours). La page
+(`pages/Index.tsx`) choisit : mise à payer → bloqueurs pour payer, sinon → bloqueurs pour bluffer (D73, inchangés).
+Sa range de mise sans tes cartes : `postflopContext.blockerRange` (D73, déjà filtrée par sa mise de la street).
+Suivi de range (`components/RangeTrackerPanel.tsx`) : sous le « Compte des combinaisons », la même ligne
+(data-testid `call-blockers-line`), calculée sur la même range sans tes cartes (`trackerCombos` avec `hole: []`).
+Le verdict du compte et l'action ne changent pas.
+Tests : `src/test/bloqueursCallAffichage.test.tsx` (12), écrits avant le code et vus en échec ; le test du suivi de
+range corrigé après le code (en test, la bibliothèque préflop n'est pas chargée et la range d'ouverture était vide :
+range du BTN donnée par « Mes ranges »). Tests des panneaux, du contexte après le flop, du compte et des bloqueurs :
+29 fichiers, 164 réussis ; types et lint vérifiés. Aperçu (copie isolée, deux mains rejouées depuis l'historique : BB
+face au BTN qui mise 20 bb à la river sur R♦D♠4♠-2♥-5♣) : solveur « CALL 20 bb » ; R♥10♠ « bonne main » (20 % de sa
+value retirée, 4 deux paires sur 19 ; 14 % de ses bluffs), R♥7♥ « bonne main » (22 % de sa value, 4 % de ses bluffs,
+équité 46 % → 51 %). Avec la range de la ligne jouée (bibliothèque préflop, mise de 50 % du pot), le roi retire surtout
+ses R-D : R-10 n'y sort pas « mauvais » comme dans la range polarisée de la vidéo.

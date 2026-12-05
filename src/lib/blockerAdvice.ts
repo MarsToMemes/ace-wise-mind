@@ -1,7 +1,7 @@
 // Ligne « Bloqueurs » de la Décision synthétique (D73, phase 2) : quand tu envisages un bluff (turn ou river, coup à
 // deux, main faible ou tirage raté, personne n'a misé avant toi), tes cartes en font-elles un bon ou un mauvais bluff ?
 // L'action du cadre de gauche ne change pas : c'est une explication.
-import { bluffBlockers, type BlockerKind } from "@/engines/bluffBlockers";
+import { bluffBlockers, callBlockers, type BlockerKind, type CallBlockerResult } from "@/engines/bluffBlockers";
 import type { HeroStrength } from "@/engines/exploitEngine";
 import type { Combo } from "@/engines/rangeVsRange";
 
@@ -44,4 +44,28 @@ export function blockerAdvice(i: BlockerAdviceInput): BlockerAdvice | null {
     return { tone: "mauvais", text: `Mauvais bluff : tu lui retires ${pct(r.blockedFolds)} de ses mains qui se couchent${kindText(r.foldKinds[0])} et ${pct(r.blockedCalls)} de celles qui paient. ${pays}` };
   }
   return { tone: "neutre", text: `Bloqueurs neutres : tes cartes changent peu sa range. ${pays}` };
+}
+
+// ——— D74 : « Bloqueurs pour payer » (river, face à sa mise) ———
+
+export type CallBlockerAdviceInput = Omit<BlockerAdviceInput, "betPct" | "villainCallsTooMuch">;
+
+/** Texte de la ligne à partir du calcul (aussi utilisé par le suivi de range). */
+export function callBlockerText(r: CallBlockerResult): BlockerAdvice {
+  const eq = `ton équité est de ${pct(r.equityAfter)} au lieu de ${pct(r.equityBefore)} si tes cartes ne retiraient rien.`;
+  if (r.verdict === "mauvais") {
+    return { tone: "mauvais", text: `Bloqueurs pour payer : mauvaise main, tu lui retires ${pct(r.blockedBluffs)} de ses bluffs${kindText(r.bluffKinds[0])} et ${pct(r.blockedValue)} de sa value : ${eq}` };
+  }
+  if (r.verdict === "bon") {
+    return { tone: "bon", text: `Bloqueurs pour payer : bonne main, tu lui retires ${pct(r.blockedValue)} de sa value${kindText(r.valueKinds[0])} et ${pct(r.blockedBluffs)} de ses bluffs : ${eq}` };
+  }
+  return { tone: "neutre", text: `Bloqueurs pour payer : neutres, tes cartes retirent autant de ses bluffs que de sa value : ${eq}` };
+}
+
+/** Ligne de la Décision synthétique : river, face à sa mise, coup à deux, main moyenne ou forte (pas la quinte max). */
+export function callBlockerAdvice(i: CallBlockerAdviceInput): BlockerAdvice | null {
+  if (i.street !== "River" || i.opponents !== 1 || !(i.toCall > 0) || !i.villain?.length) return null;
+  if (i.heroStrength !== "medium" && i.heroStrength !== "strong") return null;
+  const r = callBlockers({ hero: i.hole, board: i.board, villain: i.villain });
+  return r ? callBlockerText(r) : null;
 }

@@ -74,7 +74,7 @@ import { multiwayRoute } from "@/engines/multiway/route";
 import { spotKey } from "@/engines/multiway/spotCache";
 import { bluffGuard } from "@/engines/endgame/guard";
 import { exploitPlan, PLAN_SIZES } from "@/engines/exploitPlan";
-import { blockerAdvice } from "@/lib/blockerAdvice";
+import { blockerAdvice, callBlockerAdvice } from "@/lib/blockerAdvice";
 import { useSolverBase } from "@/hooks/use-solver-base";
 import { cashCoverage, CASH_DEPTHS, getSolverBaseGame } from "@/engines/solverSpots";
 import { lineRanges, type LinePotType } from "@/engines/lineRanges";
@@ -465,11 +465,13 @@ const Index = () => {
   }), [pfInput, selfDone, selfRange.result, pastNodes]);
   const postflopAdvice = postflopCtx?.advice ?? null;
   // D73 : ligne « Bloqueurs » (bluff envisagé à la turn ou à la river, coup à deux) ; l'action ne change pas
-  const blockers = useMemo(() => blockerAdvice({
-    street: currentStreet, heroStrength: exploit.heroStrength, opponents: exploit.realOpponents, toCall: userToCall, hole, board,
-    villain: postflopCtx?.blockerRange, betPct: PLAN_SIZES.bluff * 100,
-    villainCallsTooMuch: exploit.villainFile ? effectiveFamily(exploit.villainFile.counters) === "recPassif" : false,
-  }), [currentStreet, exploit, userToCall, hole, board, postflopCtx]);
+  // D74 : face à sa mise à la river, « Bloqueurs pour payer »
+  const blockers = useMemo(() => {
+    const common = { street: currentStreet, heroStrength: exploit.heroStrength, opponents: exploit.realOpponents, toCall: userToCall, hole, board,
+      villain: postflopCtx?.blockerRange };
+    return userToCall > 0 ? callBlockerAdvice(common) : blockerAdvice({ ...common, betPct: PLAN_SIZES.bluff * 100,
+      villainCallsTooMuch: exploit.villainFile ? effectiveFamily(exploit.villainFile.counters) === "recPassif" : false });
+  }, [currentStreet, exploit, userToCall, hole, board, postflopCtx]);
   // bibliothèque de flops (D66) : stratégie précalculée au flop pour BTN ou CO contre BB, 100 bb
   const flopLib = useFlopLib({ street: currentStreet, analyzerMode, positions: pfFixed.positions, userIdx, steps: potState.steps, board, hole, effStack });
   const selfRangeNote = selfRange.status === "running"

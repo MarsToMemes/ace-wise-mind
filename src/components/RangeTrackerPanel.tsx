@@ -13,6 +13,8 @@ import { RangeGrid, RangeCombo } from "@/components/RangeGrid";
 import { getRange } from "@/engines/matchupRanges";
 import { trackerCombos, toGrid, type BluffLevel } from "@/engines/rangeTrackerCount";
 import { comboCount } from "@/engines/comboCount";
+import { callBlockers } from "@/engines/bluffBlockers";
+import { callBlockerText } from "@/lib/blockerAdvice";
 import type { RakeRule } from "@/core/rake";
 import {
   analyzeBluffDetailed, classifySizing,
@@ -100,6 +102,17 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
   const range = useMemo<RangeCombo[]>(() => toGrid(combos, hole, board), [combos, hole, board]);
   const count = useMemo(() => comboCount({ hero: hole, board, villain: combos, potBefore: potBB, bet: riverSizeBB, rake }),
     [combos, hole, board, potBB, riverSizeBB, rake]);
+  // D74 : la même range sans retirer tes cartes, pour dire ce que tes cartes lui retirent (bluffs ou value)
+  const callBlk = useMemo(() => {
+    if (!count) return null;
+    const before = trackerCombos({
+      weights: getRange(`open:${villainPosition}`).weights, board, hole: [],
+      flop: flopAction, turn: turnAction, riverBet: true, villainIP: relPosition === "IP", bluffs: bluffLevel,
+    });
+    const r = callBlockers({ hero: hole, board, villain: before });
+    return r ? callBlockerText(r) : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count, villainPosition, flopAction, turnAction, relPosition, bluffLevel, rangesVersion, board.join(), hole.join()]);
 
   useEffect(() => {
     if (board.length === 5 && riverSizeBB > 0) setColorMode("category");
@@ -206,6 +219,7 @@ export function RangeTrackerPanel({ hole, board, potBB = 20, texture = "Semi-wet
           </p>
           <p>Il te bat avec {fr1(count.beatsYou)} combinaisons, tu en bats {fr1(count.youBeat)}{count.ties > 0 ? `, ${fr1(count.ties)} à égalité` : ""}.</p>
           <p>Pour payer {fr1(riverSizeBB)} bb dans {fr1(potBB)} bb, il te faut {fr1(count.required * 100)} % d'équité{rake ? " (rake compris)" : ""} : il lui faut au moins {Math.ceil(count.bluffsNeeded)} bluffs. Ton équité contre cette range : {fr1(count.equity * 100)} %.</p>
+          {callBlk && <p data-testid="call-blockers-line" className="text-xs">{callBlk.text}</p>}
           <p className="text-xs text-muted-foreground">Hypothèses : range d'ouverture {villainPosition} du site (celle de « Mes ranges » si tu l'as modifiée), filtrée à chaque street selon le board ; à la river, il mise toujours top paire et mieux, une petite paire 1 fois sur 4, une main sans paire selon le réglage ci-dessus.</p>
         </div>
       )}

@@ -1,4 +1,4 @@
-// Bloqueurs pour choisir ses bluffs (D73) : un bon bluff retire à l'adversaire des mains qui paient (tes cartes ne
+// Bloqueurs pour choisir ses bluffs (D73) et pour payer (D74, en fin de fichier) : un bon bluff retire à l'adversaire des mains qui paient (tes cartes ne
 // peuvent plus être dans sa main) et lui laisse celles qui se couchent. Turn et river, coup à deux.
 import { rank7, categoryOf } from "@/engines/handEval7";
 import { relStrength } from "@/engines/postflopRanges";
@@ -118,5 +118,71 @@ export function bluffBlockers(inp: BlockerInput): BlockerResult | null {
     verdict: edge >= BLOCKER_EDGE ? "bon" : edge <= -BLOCKER_EDGE ? "mauvais" : "neutre",
     callKinds: kinds(ck),
     foldKinds: kinds(fk),
+  };
+}
+
+// ——— D74 : bloqueurs quand tu paies (river, face à sa mise) ———
+// Une bonne main pour payer lui retire de la value (ses mains qui te battent) ; une mauvaise lui retire des bluffs
+// (ses mains que tu bats). Le compte des combinaisons (D67) retire déjà tes cartes : ici, on explique l'effet.
+
+export interface CallBlockerInput {
+  /** Tes deux cartes. */
+  hero: string[];
+  /** Le board complet (5 cartes). */
+  board: string[];
+  /** Sa range de mise à la river, AVANT de retirer tes cartes (le board est déjà retiré). */
+  villain: Combo[];
+}
+
+export interface CallBlockerResult {
+  /** Part de sa value (mains qui te battent) et de ses bluffs (mains que tu bats) que tes cartes lui retirent (0 à 1). */
+  blockedValue: number;
+  blockedBluffs: number;
+  /** Ton équité contre sa range si tes cartes ne retiraient rien, puis la vraie (égalités pour moitié, 0 à 1). */
+  equityBefore: number;
+  equityAfter: number;
+  verdict: "bon" | "neutre" | "mauvais";
+  valueKinds: BlockerKind[];
+  bluffKinds: BlockerKind[];
+}
+
+export function callBlockers(inp: CallBlockerInput): CallBlockerResult | null {
+  const { hero, board, villain } = inp;
+  if (hero.length !== 2 || board.length !== 5) return null;
+  const mine = new Set(hero);
+  const deadBoard = new Set(board);
+  const me = rank7([...hero, ...board]);
+  let win = 0, lose = 0, tie = 0, winGone = 0, loseGone = 0, tieGone = 0;
+  const vk = new Map<string, { blocked: number; of: number }>();
+  const bk = new Map<string, { blocked: number; of: number }>();
+  const add = (m: Map<string, { blocked: number; of: number }>, k: string, w: number, gone: boolean) => {
+    const a = m.get(k) ?? { blocked: 0, of: 0 };
+    a.of += w; if (gone) a.blocked += w; m.set(k, a);
+  };
+  for (const c of villain) {
+    if (!(c.w > 0) || deadBoard.has(c.cards[0]) || deadBoard.has(c.cards[1]) || c.cards[0] === c.cards[1]) continue;
+    const gone = mine.has(c.cards[0]) || mine.has(c.cards[1]);
+    const his = rank7([...c.cards, ...board]);
+    if (his > me) {
+      lose += c.w; if (gone) loseGone += c.w;
+      add(vk, MADE[categoryOf(his)] ?? "paires", c.w, gone);
+    } else if (his < me) {
+      win += c.w; if (gone) winGone += c.w;
+      add(bk, foldKind(c.cards, board), c.w, gone);
+    } else { tie += c.w; if (gone) tieGone += c.w; }
+  }
+  const total = win + lose + tie;
+  const left = total - winGone - loseGone - tieGone;
+  if (total <= 0 || left <= 0) return null;
+  const blockedValue = lose > 0 ? loseGone / lose : 0;
+  const blockedBluffs = win > 0 ? winGone / win : 0;
+  const edge = blockedValue - blockedBluffs;
+  return {
+    blockedValue, blockedBluffs,
+    equityBefore: (win + tie / 2) / total,
+    equityAfter: (win - winGone + (tie - tieGone) / 2) / left,
+    verdict: edge >= BLOCKER_EDGE ? "bon" : edge <= -BLOCKER_EDGE ? "mauvais" : "neutre",
+    valueKinds: kinds(vk),
+    bluffKinds: kinds(bk),
   };
 }
