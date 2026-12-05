@@ -2025,3 +2025,46 @@ Tests : `src/test/tailleValueAffichage.test.tsx` (17), écrits avant le code et 
 mention absente). Tests des panneaux, du contexte, du compte, des bloqueurs et des tailles : 34 fichiers, 217 réussis ;
 types et lint vérifiés (les 2 erreurs de lint de `pages/Index.tsx` existaient avant). Aperçu (copie isolée, trois mains
 rejouées) : brelan → 50 % avec la mention ; D-6 deux paires → 50 % (le pot −0,23 bb) ; D-9 → plus de ligne bluff.
+
+## D76 — 3-bet linéaire contre un récréatif qui ouvre large · phases 1 et 2 · retenu · 2026-12-05
+
+**Pourquoi.** Short NL400 (récréatif qui ouvre à 3,5 bb avec D-4 assortis, réguliers à gauche du héros) : V-10 assortis
+3-betté à 3 fois l'ouverture au lieu de payer, pour ne pas laisser un régulier relancer derrière. Pas de contradiction
+avec D69 (« pas de 3-bet en bluff contre un fish ») : contre une ouverture aussi large, V-10 est une main de value, et
+la vidéo ne 3-bet jamais une main poubelle. D69 jugeait « main forte » dans l'absolu, sans regarder la largeur de
+l'ouverture ni qui reste à parler.
+`engines/linear3bet.ts` :
+- `linearThreeBet` : 3-bet au lieu de payer une main moyenne si tu es en position, qu'un régulier reste à parler
+  derrière toi (`regBehind`, calculé par la page en phase 2 ; inconnu : non), que l'ouvreur est un récréatif (Station,
+  Fish limpeur, Fish agressif, Maniac) qui relance au moins 20 % de ses mains (estimation de sa fiche), et que ta main
+  est dans les meilleures `0,75 × ses relances` du classement préflop du site.
+- `threeBetMult` : 3 fois une ouverture de 3 bb et plus en position, 4 fois sinon, 5 fois hors de position (remplace
+  `PLAN_SIZES.threeBetIP` et `threeBetOOP`, retirés).
+- `playersBehindPreflop` : sièges qui restent à parler après toi avant le flop (ni couchés, ni absents).
+- « Action contre lui » (`exploitPlan`) et le conseil « Pourquoi » (`VKT-3betValue` de `exploitEngine`) utilisent les
+  deux : « 3-BET 10,5 BB » et « 3-bet linéaire (3x) ». Le conseil `VKT-3betValue` vaut aussi contre un Maniac (D70 le
+  traitait déjà comme un fish). Main faible : toujours couchée, jamais de 3-bet en bluff.
+- **Seuils annoncés, changés par rapport au plan montré à Remi** : le plan disait « main dans le top 15 % » ; le
+  classement du site (équité contre une main au hasard) met V-10 assortis au 42ᵉ rang, hors du top 15 % et du top 20 %.
+  Seuil relatif retenu : `0,75 × ses relances` (36 % de relances → top 27 %, V-10 assortis dedans ; 21 % → top 16 %,
+  R-V oui, V-10 non). Relances minimum : 20 %. Ouverture « chère » : 3 bb et plus.
+Écartés : 3-better toutes les mains moyennes contre tout fish (D69 reste vrai quand des récréatifs suivent ou hors de
+position) ; un seuil fixe en top % (ne suit pas la largeur de son ouverture).
+Tests : `src/test/troisBetLineaire.test.ts` (16), écrits avant le code et vus en échec (module absent). Tests des règles
+d'exploit, d'« Action contre lui » et de son affichage : 6 fichiers, 75 réussis (les tailles 4x et 5x de D69 et D70
+restent vraies avec une ouverture à 2,5 bb) ; types et lint vérifiés. Rien n'est branché dans la page (phase 2).
+**Phase 2 (page).** `pages/Index.tsx` : avant le flop, la page calcule les sièges qui restent à parler
+(`playersBehindPreflop`, positions de `seatLabel`, couchés exclus) et s'il y a un régulier parmi eux
+(`regularBehind` : fiche assise au siège dans « Ma table », famille Reg, Nit ou Reg agro, **profil établi : 15 mains et
+plus** ; une fiche presque vide, ramenée à la moyenne de la population, sortait « régulier » : vu par le test, corrigé
+avant le branchement). Ta main et ce drapeau vont à `runExploits` et à `exploitPlan`.
+**Correction vue à l'aperçu** : avant le flop, le site classe V♥10♥ « faible » (catégorie du moteur) ; « Action contre
+lui » répondait « COUCHE » avant de regarder la règle linéaire. La règle linéaire passe désormais avant « main faible » :
+c'est la place de ta main dans sa range (`0,75 × ses relances`) qui décide ; une vraie main faible (7-2) reste couchée.
+Tests : `src/test/troisBetLineaireTable.test.ts` (2), écrits avant le code et vus en échec ; 2 tests ajoutés à
+`troisBetLineaire.test.ts` (V-10 classé « faible ») vus en échec avant la correction. Tests des règles d'exploit, des
+fiches, des panneaux et de la page : 30 fichiers, 259 réussis ; types vérifiés ; lint inchangé (2 erreurs anciennes de
+`pages/Index.tsx`). Aperçu (copie isolée, main rejouée : maniac au CO qui ouvre à 3,5 bb, toi au bouton avec V♥10♥) :
+régulier en BB → « 3-BET 10,5 BB, 3-bet linéaire… environ 36 % de ses mains » ; fish en BB → « COUCHE ».
+Point ouvert : sans régulier derrière, V-10 assortis en position contre une ouverture aussi large est couché (« main trop
+faible »), comportement de D70 inchangé ici ; le même critère (place dans sa range) pourrait le faire payer.

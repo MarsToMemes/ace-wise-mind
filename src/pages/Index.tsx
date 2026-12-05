@@ -74,6 +74,7 @@ import { multiwayRoute } from "@/engines/multiway/route";
 import { spotKey } from "@/engines/multiway/spotCache";
 import { bluffGuard } from "@/engines/endgame/guard";
 import { exploitPlan, PLAN_SIZES } from "@/engines/exploitPlan";
+import { playersBehindPreflop, regularBehind } from "@/engines/linear3bet";
 import { blockerAdvice, callBlockerAdvice } from "@/lib/blockerAdvice";
 import { valueSizeAdvice, withSolverNote } from "@/lib/valueSizeAdvice";
 import { useSolverBase } from "@/hooks/use-solver-base";
@@ -411,6 +412,11 @@ const Index = () => {
     const inHand = new Set(actionHistory.filter(a => a.street === "Preflop" && a.type !== "Fold" && a.seatIdx !== userIdx).map(a => a.seatIdx));
     actionHistory.filter(a => a.type === "Fold").forEach(a => inHand.delete(a.seatIdx));
     const realOpponents = currentStreet !== "Preflop" && inHand.size > 0 ? inHand.size : Math.max(1, opponents);
+    // D76 : avant le flop, un régulier (fiche de « Ma table ») reste-t-il à parler derrière toi ?
+    const labels = Array.from({ length: tableSize }, (_, i) => (dealerIdx >= 0 ? seatLabel(i, dealerIdx, tableSize, absentSeats) : ""));
+    const regBehind = currentStreet === "Preflop"
+      ? regularBehind(playersBehindPreflop({ labels, userIdx, actions: actionHistory, folded }), seatPlayers, playerFiles)
+      : false;
     const res = runExploits({
       street: currentStreet,
       board,
@@ -424,14 +430,16 @@ const Index = () => {
       line,
       // tapis restant / pot (D69 : « pot, pot, tapis »)
       spr: currentStreet !== "Preflop" && dynamicPot > 0 && effLeft > 0 ? effLeft / dynamicPot : undefined,
+      hole, regBehind,
     });
     // D70 : action et taille conseillées contre lui (encadré « Contre »)
     const plan = villainFile ? exploitPlan({
       street: currentStreet, heroStrength, heroInPosition, heroIsPfr, isBB: heroPos === "BB",
       pot: dynamicPot, toCall: userToCall, stackLeft: effLeft, line, counters: villainFile.counters, shown: villainFile.shown,
+      hole, regBehind,
     }) : null;
     return { ...res, plan, heroStrength, realOpponents, villainSeat, villainFile, villainId: exploitSettings.villainId, resolvedId: villainId, autoName: autoId ? playerFiles[autoId]?.name : undefined };
-  }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents, dynamicPot, effLeft, userToCall]);
+  }, [actionHistory, userIdx, seatPlayers, playerFiles, exploitSettings.villainId, folded, potOpts, position, dealerIdx, tableSize, engine, board, currentStreet, opponents, dynamicPot, effLeft, userToCall, hole, absentSeats]);
 
   // === Conseiller de mises après le flop + entrée du solveur de fin de main (décision synthétique) ===
   // ce qui ne dépend pas du moment de la main (réutilisé pour rejouer tes décisions passées, D47)
