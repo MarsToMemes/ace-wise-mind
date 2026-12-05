@@ -39,8 +39,8 @@ describe("aucun régulier derrière : paie au lieu de te coucher", () => {
 });
 
 describe("ce qui ne change pas", () => {
-  it("en SB : COUCHE", () => {
-    expect(plan(MANIAC, { heroInPosition: false })!.verb).toBe("COUCHE");
+  it("en SB : 3-BET depuis D78 (« 3-bet ou couche-toi », plus de COUCHE avec une main dans le haut de sa range)", () => {
+    expect(plan(MANIAC, { heroInPosition: false })!.verb).toBe("3-BET");
   });
   it("ouvreur à 21 % : V-10 n'est pas dans le haut de sa range : COUCHE ; ouvreur à 18 % : COUCHE", () => {
     expect(plan(FISH_21)!.verb).toBe("COUCHE");

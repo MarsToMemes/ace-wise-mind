@@ -44,8 +44,9 @@ describe("3-bet linéaire (le cas de la vidéo)", () => {
   it("aucun régulier derrière : PAYE, comme avant", () => {
     expect(plan(MANIAC, { regBehind: false })!.verb).toBe("PAYE");
   });
-  it("hors de position : comme avant (couche, ou paie en BB)", () => {
-    expect(plan(MANIAC, { heroInPosition: false })!.verb).toBe("COUCHE");
+  it("hors de position : en SB, 3-bet (D78) ; en BB, paie", () => {
+    // en SB, depuis D78 : « 3-bet ou couche-toi » (V-10 est dans le haut de sa range) → 3-BET
+    expect(plan(MANIAC, { heroInPosition: false })!.verb).toBe("3-BET");
     expect(plan(MANIAC, { heroInPosition: false, isBB: true })!.verb).toBe("PAYE");
   });
   it("la main doit être dans le haut de sa range : à 21 % de relances, R-V passe, V-10 non", () => {

@@ -430,7 +430,7 @@ const Index = () => {
       line,
       // tapis restant / pot (D69 : « pot, pot, tapis »)
       spr: currentStreet !== "Preflop" && dynamicPot > 0 && effLeft > 0 ? effLeft / dynamicPot : undefined,
-      hole, regBehind,
+      hole, regBehind, isBB: heroPos === "BB",
     });
     // D70 : action et taille conseillées contre lui (encadré « Contre »)
     const plan = villainFile ? exploitPlan({

@@ -2087,3 +2087,22 @@ critère seul). Tests des règles d'exploit, des fiches, des panneaux et de la p
 lint vérifiés. Aperçu (copie isolée, même main que D76 : maniac au CO qui ouvre à 3,5 bb, V♥10♥ au bouton, fish en BB) :
 « PAYE, il ouvre large (environ 36 % de ses mains) et personne ne peut te relancer derrière : paie et joue-le en
 position » (avant : COUCHE).
+
+## D78 — Petite blinde : « 3-bet ou couche-toi » contre un récréatif qui ouvre large · retenu · 2026-12-05
+
+**Pourquoi.** Dernier point de la liste ouverte après D76 : en SB, payer l'ouverture d'un récréatif est la pire option
+(hors de position tout le coup, la BB parle encore derrière et peut squeezer ou entrer). « Action contre lui »
+couchait en SB toute main non forte, même dans le haut de sa range.
+`engines/exploitPlan.ts` : hors de position et pas en BB (donc en SB), une main dans `inOpenerRange` (critère de D76 et
+D77 : récréatif, 20 % de relances et plus, main dans les meilleures 0,75 × ses relances) est **3-bettée à 5 fois son
+ouverture** (`threeBetMult` hors de position), avec la raison « depuis la SB, 3-bet ou couche-toi ». **Aucun nouveau
+seuil.** `engines/exploitEngine.ts` : `ExploitContext.isBB` (donné par la page : position du héros « BB ») ; le conseil
+D69 dit la même chose (« 3-bet linéaire (5x) ») ; sans `isBB`, l'ancien conseil reste.
+Inchangé : main forte en SB → 3-bet value 5x ; main hors du haut de sa range, vraie main faible, ouverture sous 20 % →
+COUCHE ; BB → PAYE (D77) ; en position → 3-BET avec un régulier derrière (D76), PAYE sinon (D77).
+Deux anciens tests mis à jour, voulus : `payeSansRegulier.test.ts` (« en SB : COUCHE ») et `troisBetLineaire.test.ts`
+(« hors de position : comme avant ») décrivaient le COUCHE en SB que D78 remplace ; ils attendent maintenant « 3-BET ».
+Tests : `src/test/sb3betOuCouche.test.ts` (10), écrits avant le code et vus en échec (4 sur 10 : les nouveaux cas).
+Tests des règles d'exploit, des fiches, des panneaux et de la page : 32 fichiers, 277 réussis ; types et lint vérifiés.
+Aperçu (copie isolée, main rejouée : maniac au bouton qui ouvre à 3,5 bb, toi en SB avec V♥10♥, régulier en BB) :
+« Action contre lui » → « 3-BET 17,5 BB, depuis la SB, 3-bet ou couche-toi… » ; le conseil « Pourquoi » dit la même chose.
