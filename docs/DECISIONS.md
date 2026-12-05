@@ -1990,3 +1990,38 @@ face au BTN qui mise 20 bb à la river sur R♦D♠4♠-2♥-5♣) : solveur « 
 value retirée, 4 deux paires sur 19 ; 14 % de ses bluffs), R♥7♥ « bonne main » (22 % de sa value, 4 % de ses bluffs,
 équité 46 % → 51 %). Avec la range de la ligne jouée (bibliothèque préflop, mise de 50 % du pot), le roi retire surtout
 ses R-D : R-10 n'y sort pas « mauvais » comme dans la range polarisée de la vidéo.
+
+## D75 — Taille de value à la river selon ce qu'il peut payer · phases 1 et 2 · retenu · 2026-12-05
+
+**Pourquoi.** Short Kill Tilt (Expresso, 9 bb) : à la river, contre une range faible qui ne paierait jamais gros, une
+petite mise rapporte plus qu'une grosse. « Action contre lui » (D70) mise 70 % avec une main forte contre un fish, sans
+regarder ce qu'il peut payer.
+`engines/valueSizing.ts`, `valueSizing({ hero, board, villain, pot })` : pour chaque taille testée, part de sa range
+qui paie, part de ce qui paie que tu bats, et gain moyen par rapport à un check : mise × (ce qui paie et que tu bats −
+ce qui paie et te bat) / toute sa range. La meilleure taille si son gain est positif, sinon « check ».
+- **Seuils annoncés.** Tailles testées : 25, 33, 50, 75 et 100 % du pot (`VALUE_SIZES`). Qui paie : top paire et mieux
+  toujours ; autre paire selon la taille (`otherPairCall`) : 25 % et moins → toujours, 33 % → 0,9, 50 % → 0,7, 75 % →
+  0,4, au-delà → 0,15 ; sans paire, jamais.
+- Différence voulue avec les bloqueurs (D73, D74) : ils gardent la règle en marches (paire moyenne payée jusqu'à 50 %,
+  une fois sur deux jusqu'à 75 %) ; ils ne comparent pas des tailles entre elles. Choisir une taille demande une
+  réponse plus progressive de la paire moyenne, sinon toutes les tailles jusqu'à 50 % se valent.
+Écartés : compter ses relances et ses bluffs quand tu checkes (repère simple ; le solveur de river les compte) ; la
+turn (les cartes à venir comptent) ; changer « Action contre lui » maintenant (phase 3, à part).
+Essai (BB qui défend 35 %, check-call flop, check-check turn, check river ; D♥10♦6♣-3♣-R♠, pot 10 bb) : brelan de 6 →
+75 % (+3,39 bb) ; D-6 deux paires → 50 % (+2,35) ; AA → 50 % ; R-V top paire → 50 % (+1,62, le pot perd −0,41) ;
+D-9 deuxième paire → 25 % à peine positif (+0,05), presque un check.
+Tests : `src/test/tailleValue.test.ts` (8), écrits avant le code et vus en échec (module absent) ; types et lint
+vérifiés. Rien n'est affiché (phase 2).
+**Phase 2 (affichage).** `lib/valueSizeAdvice.ts`, `valueSizeAdvice` : ligne « Taille de value » à la place des
+bloqueurs dans la Décision synthétique, à la river, en tête-à-tête, personne n'a misé avant toi, main moyenne, forte
+ou très forte (avec une main faible ou un tirage, la ligne bluff de D73). Texte : meilleure taille en % et en bb, gain
+moyen, part qui paie et part que tu bats parmi ce qui paie, puis les autres tailles ; « check » si aucune ne gagne.
+**Choix de Remi : quand le solveur a répondu, la ligne reste avec la mention « Repère simple, le solveur prime »**
+(`withSolverNote`). Vu à l'aperçu : brelan de 6 sur D♥10♦6♣-3♣-R♠, le solveur dit OVERBET et la ligne 50 % (+2,26 bb,
+75 % +2,24, le pot +1,70) : la ligne ne compte ni ses relances ni la stratégie de toute ta range.
+Écarté (proposé par moi, non retenu par Remi) : n'afficher la ligne que sans solveur, pour ne jamais montrer deux
+réponses différentes.
+Tests : `src/test/tailleValueAffichage.test.tsx` (17), écrits avant le code et vus en échec (module absent, puis la
+mention absente). Tests des panneaux, du contexte, du compte, des bloqueurs et des tailles : 34 fichiers, 217 réussis ;
+types et lint vérifiés (les 2 erreurs de lint de `pages/Index.tsx` existaient avant). Aperçu (copie isolée, trois mains
+rejouées) : brelan → 50 % avec la mention ; D-6 deux paires → 50 % (le pot −0,23 bb) ; D-9 → plus de ligne bluff.

@@ -75,6 +75,7 @@ import { spotKey } from "@/engines/multiway/spotCache";
 import { bluffGuard } from "@/engines/endgame/guard";
 import { exploitPlan, PLAN_SIZES } from "@/engines/exploitPlan";
 import { blockerAdvice, callBlockerAdvice } from "@/lib/blockerAdvice";
+import { valueSizeAdvice, withSolverNote } from "@/lib/valueSizeAdvice";
 import { useSolverBase } from "@/hooks/use-solver-base";
 import { cashCoverage, CASH_DEPTHS, getSolverBaseGame } from "@/engines/solverSpots";
 import { lineRanges, type LinePotType } from "@/engines/lineRanges";
@@ -469,9 +470,12 @@ const Index = () => {
   const blockers = useMemo(() => {
     const common = { street: currentStreet, heroStrength: exploit.heroStrength, opponents: exploit.realOpponents, toCall: userToCall, hole, board,
       villain: postflopCtx?.blockerRange };
-    return userToCall > 0 ? callBlockerAdvice(common) : blockerAdvice({ ...common, betPct: PLAN_SIZES.bluff * 100,
+    if (userToCall > 0) return callBlockerAdvice(common);
+    // D75 : main à value (moyenne et mieux) → taille de value ; sinon → bloqueurs pour bluffer (D73)
+    if (exploit.heroStrength === "medium" || exploit.heroStrength === "strong" || exploit.heroStrength === "nuts") return valueSizeAdvice({ ...common, pot: dynamicPot });
+    return blockerAdvice({ ...common, betPct: PLAN_SIZES.bluff * 100,
       villainCallsTooMuch: exploit.villainFile ? effectiveFamily(exploit.villainFile.counters) === "recPassif" : false });
-  }, [currentStreet, exploit, userToCall, hole, board, postflopCtx]);
+  }, [currentStreet, exploit, userToCall, hole, board, postflopCtx, dynamicPot]);
   // bibliothèque de flops (D66) : stratégie précalculée au flop pour BTN ou CO contre BB, 100 bb
   const flopLib = useFlopLib({ street: currentStreet, analyzerMode, positions: pfFixed.positions, userIdx, steps: potState.steps, board, hole, effStack });
   const selfRangeNote = selfRange.status === "running"
@@ -986,7 +990,7 @@ const Index = () => {
       rake={analyzerMode === "cash" ? CASH_RAKE : null}
       emptyNode={currentStreet === "Preflop" ? emptyNode : null}
       rangeSource={postflopCtx ? [postflopCtx.rangeSource, selfRangeNote].filter(Boolean).join(" · ") : null}
-      blockers={blockers}
+      blockers={withSolverNote(blockers, !!verdict?.source?.startsWith("Solveur"))}
       exploit={{
         mode: exploitSettings.mode,
         items: exploit.items,
