@@ -3,6 +3,7 @@
 // L'action du cadre de gauche ne change pas : c'est une explication.
 import { bluffBlockers, callBlockers, type BlockerKind, type CallBlockerResult } from "@/engines/bluffBlockers";
 import type { HeroStrength } from "@/engines/exploitEngine";
+import { relStrength } from "@/engines/postflopRanges";
 import type { Combo } from "@/engines/rangeVsRange";
 
 export interface BlockerAdviceInput {
@@ -33,6 +34,8 @@ export function blockerAdvice(i: BlockerAdviceInput): BlockerAdvice | null {
   if (i.street !== "Turn" && i.street !== "River") return null;
   if (i.heroStrength !== "weak" && i.heroStrength !== "draw") return null;
   if (i.opponents !== 1 || i.toCall > 0 || !i.villain?.length) return null;
+  // une paire à la river gagne parfois à l'abattage : ce n'est pas un bluff (correction de D73)
+  if (i.street === "River" && i.hole.length === 2 && relStrength(i.hole, i.board) >= 1) return null;
   if (i.villainCallsTooMuch) return { tone: "payeur", text: "Bloqueurs : contre lui (il paie trop), pas de bluff, bloqueurs ou pas." };
   const r = bluffBlockers({ hero: i.hole, board: i.board, villain: i.villain, betPct: i.betPct });
   if (!r) return null;

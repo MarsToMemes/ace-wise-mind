@@ -1948,6 +1948,10 @@ panneau, du contexte après le flop et des bloqueurs : 24 fichiers, 126 réussis
 isolée, trois mains rejouées depuis l'historique sur K♥9♥4♥-2♣-7♦, BB qui checke la river) : A♥3♠ « mauvais bluff »
 (12 tirages ratés sur 37 retirés), Q♠V♣ « mauvais bluff », A♣2♦ (paire de 2, main moyenne) sans ligne. Les combinaisons
 étaient d'abord affichées avec une décimale (« 12,3 sur 37,2 ») : arrondies à l'unité après l'aperçu.
+**Correction (2026-12-05).** À la river, la ligne bluff ne s'affiche plus quand ta main a une paire (`relStrength` ≥ 1) :
+elle gagne parfois à l'abattage, ce n'est pas un bluff. Vu à l'aperçu de D75 : D♣9♣ (deuxième paire, classée « faible »
+par le site) recevait « Bon bluff ». À la turn, rien ne change (une paire avec un tirage reste un candidat). Test :
+`src/test/bloqueursPaire.test.ts` (3), écrit avant la correction et vu en échec (1 sur 3).
 
 ## D74 — Bloqueurs quand tu paies (river) · phases 1 et 2 · retenu · 2026-12-05
 
