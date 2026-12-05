@@ -2154,3 +2154,33 @@ Tests : 4 de plus dans `valuePayeurPlan.test.ts` (10 au total), écrits avant le
 des tailles, des règles d'exploit et de la page : 35 fichiers, 301 réussis ; types vérifiés ; lint inchangé. Aperçu
 (D♠5♣ sur D♥V♥9♣-2♠-4♦, Station en BB qui checke la river) : « Action contre lui » « MISE 50 % · 10,8 BB, taille calculée
 contre sa range » et la ligne « Taille de value : 50 % » disent la même chose ; à la turn, « MISE 70 % » inchangé.
+
+## D80 — « Mise quand on checke » : compteur, tag, puis check pour induire · phases 1 et 2 · retenu · 2026-12-05
+
+**Pourquoi.** Short Kill Tilt (Winamax Series, R-D contre un joueur très collant) : flop misé en value, turn et river
+checkées pour laisser l'adversaire miser, puis tapis à la river, payé par une paire de 5. Contre un joueur qui mise dès
+qu'on lui checke, checker une main forte rapporte plus que miser ; contre une Station passive, l'inverse (D79). Le site
+ne comptait pas les mises faites quand on checke.
+`engines/playerStats.ts` :
+- compteurs `stabOpp` / `stab` (une occasion par main, comme les autres) : après le flop, quelqu'un a checké avant lui
+  sur la street et personne n'a encore misé ; son c-bet au flop (relanceur préflop) exclu, compté par `cbetOpp` ; à la
+  turn et à la river, la mise du relanceur après un check compte. Anciennes fiches : 0.
+- tag `miseSurCheck` « Mise quand on checke » (HUD : « Mise si check ») : **seuils annoncés, 55 % et plus sur
+  8 occasions et plus** ; conseil : « avec une main forte hors de position, checke-lui pour le laisser miser, puis
+  relance ».
+Mesure sur les mains de Remi (878 mains exportées, script local, rien dans le dépôt) : ses adversaires misent
+**35 %** du temps quand on leur checke (75 sur 213 occasions), Remi 45 % (30 sur 67). Le seuil de 55 % repère donc des
+joueurs nettement plus agressifs que la moyenne de ses tables.
+Tests : `src/test/miseSurCheck.test.ts` (9), écrits avant le code et vus en échec (7 sur 9 ; les 2 autres décrivaient
+« pas de tag » et les anciennes fiches). Tests des fiches, des tags, des profils, des conseils d'exploit et de la table :
+21 fichiers, 232 réussis ; types et lint vérifiés. Aucun conseil ne change (phase 2 : « Action contre lui »).
+**Phase 2 (« Action contre lui »).** `engines/exploitPlan.ts` : contre un joueur tagué `miseSurCheck`, avec une main
+forte ou très forte, **hors de position**, à la **turn ou à la river** : « CHECK, pour le laisser miser, puis relance sa
+mise (ou paie s'il mise très gros) ». Cette règle passe avant la taille calculée de la river (D79) et « pot, pot,
+tapis ». Inchangé : le flop (value, comme dans la vidéo) ; en position (il a déjà checké) ; joueur non tagué ; main
+moyenne. Face à sa mise ensuite : règles de D70 (main très forte : relance 3x à la turn et à la river).
+Tests : `src/test/miseSurCheckPlan.test.ts` (7), écrits avant le code et vus en échec (2 sur 7 : les nouveaux cas ;
+les autres décrivaient ce qui ne change pas). Tests des fiches, des tags, des conseils d'exploit, des panneaux et de la
+page : 38 fichiers, 321 réussis ; types et lint vérifiés. Aperçu (copie isolée, main rejouée : toi au CO avec R♥D♣,
+joueur tagué au bouton qui a payé le c-bet sur D♦5♠2♥, turn 9♣) : « Action contre lui » « CHECK, il mise dès qu'on lui
+checke… » ; HUD de la table : « Récré agro · 80 · Mise si check ».

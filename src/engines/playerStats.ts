@@ -31,6 +31,11 @@ export interface Counters {
   bigBetFaced: number; foldVsBig: number;
   /** Il fait face à un barrel : mise au turn ou à la river de celui qui a misé la street d'avant. */
   barrelFaced: number; foldVsBarrel: number;
+  /**
+   * D80 : après le flop, quelqu'un a checké avant lui sur la street et personne n'a encore misé (son c-bet au flop
+   * exclu) : il mise ou non. Absent des fiches plus anciennes : compté 0.
+   */
+  stabOpp: number; stab: number;
 }
 
 export const emptyCounters = (): Counters => ({
@@ -39,6 +44,7 @@ export const emptyCounters = (): Counters => ({
   aggBets: 0, aggCalls: 0, postBets: 0, smallBets: 0,
   donkOpp: 0, donk: 0, isoFaced: 0, limpRaise: 0, limpCall: 0, limpFold: 0, threeBetFaced: 0, foldVs3bet: 0,
   xrOpp: 0, checkRaise: 0, bigBetFaced: 0, foldVsBig: 0, barrelFaced: 0, foldVsBarrel: 0,
+  stabOpp: 0, stab: 0,
 });
 
 /** Complète une fiche ancienne avec les compteurs ajoutés depuis (à 0). */
@@ -142,7 +148,7 @@ export function classify(c: Counters): { profile: Profile; provisional: boolean;
 // ---------------------------------------------------------------------------
 // Tags secondaires (D68) : en plus de l'étiquette principale, jamais à sa place
 // ---------------------------------------------------------------------------
-export type TagId = "donkeur" | "limpRelance" | "limpCall" | "piegeur" | "lacheSousPression" | "neLachePas" | "miseForce" | "miseSansForce";
+export type TagId = "donkeur" | "limpRelance" | "limpCall" | "piegeur" | "lacheSousPression" | "neLachePas" | "miseForce" | "miseSansForce" | "miseSurCheck";
 export interface PlayerTag { id: TagId; label: string; advice: string; detail: string }
 
 const rate = (made: number, opp: number) => (opp > 0 ? made / opp : 0);
@@ -187,6 +193,12 @@ export function secondaryTags(raw: Partial<Counters>, shown: Partial<Pick<Showdo
     advice: "Il ne se couche pas face aux grosses mises : ne le bluffe pas, value plus grosse.",
     detail: `se couche ${of(c.foldVsBig, c.bigBetFaced)} grosses mises`,
   });
+  // D80 : seuils annoncés, 55 % et plus sur 8 occasions et plus
+  if (c.stabOpp >= 8 && rate(c.stab, c.stabOpp) >= 0.55) out.push({
+    id: "miseSurCheck", label: "Mise quand on checke",
+    advice: "Il mise dès qu'on lui checke : avec une main forte hors de position, checke-lui pour le laisser miser, puis relance.",
+    detail: `mise ${of(c.stab, c.stabOpp)} fois quand on lui checke`,
+  });
   if (ins.bigBets >= 3 && rate(ins.bigBetsValue, ins.bigBets) >= 0.8) out.push({
     id: "miseForce", label: "Mise gros = main forte",
     advice: "Ses grosses mises sont de la value : couche tes mains moyennes.",
@@ -204,6 +216,7 @@ export function secondaryTags(raw: Partial<Counters>, shown: Partial<Pick<Showdo
 export const TAG_SHORT: Record<TagId, string> = {
   donkeur: "Donk", limpRelance: "Limp-R", limpCall: "Limp-C", piegeur: "Piège",
   lacheSousPression: "Lâche", neLachePas: "Collant", miseForce: "Mise=force", miseSansForce: "Mise≠force",
+  miseSurCheck: "Mise si check",
 };
 
 /** Les tags du HUD : les premiers, en version courte. */
@@ -332,6 +345,11 @@ export function countAnalyzedHand(h: AnalyzedHand): Record<number, Counters> {
         if (aggr) c.donk = 1;
       }
       if (a.seatIdx === aggressor) aggressorActed = true;
+      // D80 : quelqu'un a checké avant lui, personne n'a misé (son c-bet au flop exclu)
+      if (!betSeen && c.stabOpp === 0 && [...checked].some(s => s !== a.seatIdx) && !(street === "Flop" && a.seatIdx === aggressor)) {
+        c.stabOpp = 1;
+        if (aggr) c.stab = 1;
+      }
       // face à une mise : check-raise, grosse mise, barrel
       if (last && last.seat !== a.seatIdx) {
         if (checked.has(a.seatIdx) && c.xrOpp === 0) { c.xrOpp = 1; if (a.type === "Raise") c.checkRaise = 1; }
