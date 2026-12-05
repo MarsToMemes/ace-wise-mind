@@ -36,13 +36,21 @@ export interface LinearInput {
   regBehind?: boolean;
 }
 
-/** Faut-il 3-better (au lieu de payer) cette main moyenne contre son ouverture ? */
-export function linearThreeBet(i: LinearInput): boolean {
-  if (!i.heroInPosition || i.regBehind !== true || !i.hole || i.hole.length !== 2) return false;
+/**
+ * Ta main est-elle dans le haut de la range d'ouverture d'un récréatif qui ouvre large ? (récréatif, 20 % de relances et
+ * plus, main dans les meilleures 0,75 × ses relances). Sert au 3-bet linéaire (D76) et au call sans régulier (D77).
+ */
+export function inOpenerRange(i: { counters: Counters; hole?: string[] }): boolean {
+  if (!i.hole || i.hole.length !== 2) return false;
   if (!RECREATIONAL.includes(classify(i.counters).profile)) return false;
   const pfr = estimate(i.counters).pfr;
   if (pfr < LINEAR_3BET.minPfr) return false;
   return handLabel(i.hole) in topPercentRange(pfr * 100 * LINEAR_3BET.rangeShare);
+}
+
+/** Faut-il 3-better (au lieu de payer) cette main moyenne contre son ouverture ? En position, un régulier derrière. */
+export function linearThreeBet(i: LinearInput): boolean {
+  return i.heroInPosition && i.regBehind === true && inOpenerRange(i);
 }
 
 /** Ordre de parole avant le flop. */

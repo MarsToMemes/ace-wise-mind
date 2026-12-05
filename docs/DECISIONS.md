@@ -2068,3 +2068,22 @@ fiches, des panneaux et de la page : 30 fichiers, 259 réussis ; types vérifié
 régulier en BB → « 3-BET 10,5 BB, 3-bet linéaire… environ 36 % de ses mains » ; fish en BB → « COUCHE ».
 Point ouvert : sans régulier derrière, V-10 assortis en position contre une ouverture aussi large est couché (« main trop
 faible »), comportement de D70 inchangé ici ; le même critère (place dans sa range) pourrait le faire payer.
+
+## D77 — Payer au lieu de se coucher quand aucun régulier ne suit · retenu · 2026-12-05
+
+**Pourquoi.** Point ouvert de D76 : contre un récréatif qui ouvre très large, « Action contre lui » couchait V-10 assortis
+au bouton quand aucun régulier ne restait à parler (« main trop faible », catégorie du moteur avant le flop). Sans
+régulier derrière, pas de squeeze à craindre : la main, dans le haut de sa range, se paie en position, et d'autres
+récréatifs peuvent entrer dans le coup.
+`engines/linear3bet.ts` : `inOpenerRange` (récréatif, 20 % de relances et plus, main dans les meilleures 0,75 × ses
+relances) est sorti de `linearThreeBet`, qui l'utilise toujours (en position, un régulier derrière).
+`engines/exploitPlan.ts` : une main classée « faible » mais dans `inOpenerRange` est **payée** en position ou en BB
+(« personne ne peut te relancer derrière » ; « défends ta BB ») au lieu d'être couchée. **Aucun nouveau seuil**.
+Inchangé : un régulier derrière en position → 3-BET (D76) ; main forte → 3-bet value ; une vraie main faible (7-2), une
+ouverture sous 20 % ou une main hors du haut de sa range → COUCHE ; la petite blinde → COUCHE (point suivant, à part).
+Le conseil D69 de « Pourquoi » dit déjà « paie ou couche-toi » sans action imposée : pas de changement.
+Tests : `src/test/payeSansRegulier.test.ts` (8), écrits avant le code et vus en échec (4 sur 8 : les nouveaux cas et le
+critère seul). Tests des règles d'exploit, des fiches, des panneaux et de la page : 31 fichiers, 267 réussis ; types et
+lint vérifiés. Aperçu (copie isolée, même main que D76 : maniac au CO qui ouvre à 3,5 bb, V♥10♥ au bouton, fish en BB) :
+« PAYE, il ouvre large (environ 36 % de ses mains) et personne ne peut te relancer derrière : paie et joue-le en
+position » (avant : COUCHE).
